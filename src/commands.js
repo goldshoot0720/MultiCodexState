@@ -19,6 +19,10 @@ import { codexHome, accountFilePath, sanitizeName } from './paths.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+function managedCliDir() {
+  return path.resolve(codexHome(), 'tools', 'multicodexstate-cli');
+}
+
 /** Locate the Codex CLI binary. */
 export function findCodexBinary() {
   if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
@@ -38,20 +42,58 @@ export function findCodexBinary() {
   for (const c of candidates) {
     if (c && fs.existsSync(c)) return c;
   }
+  if (process.platform === 'win32') {
+    // npm installs a .cmd shim on Windows. Node cannot spawn it directly.
+    for (const item of (process.env.PATH || '').split(path.delimiter)) {
+      const dir = item.replace(/^"|"$/g, '');
+      if (!path.isAbsolute(dir)) continue;
+      for (const name of ['codex.exe', 'codex.cmd']) {
+        const file = path.join(dir, name);
+        if (fs.existsSync(file)) return file;
+      }
+    }
+  }
+  const managed = path.join(managedCliDir(), 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+  if (fs.existsSync(managed)) return managed;
   return 'codex'; // fall back to PATH lookup
 }
 
-/**
- * Run `codex login` so the CLI performs its normal browser OAuth flow.
- * stdio stays attached to the terminal so the user sees the URL / progress.
- */
-export function runCodexLogin() {
-  const bin = findCodexBinary();
+function runInTerminal(bin, args, options = {}) {
   return new Promise((resolve) => {
-    const child = spawn(bin, ['login'], { stdio: ['inherit', 'inherit', 'inherit'], shell: false });
-    child.on('error', (err) => resolve({ code: -1, error: err.message }));
-    child.on('exit', (code) => resolve({ code: code ?? -1 }));
+    const child = spawn(bin, args, { stdio: 'inherit', ...options });
+    child.once('error', (err) => resolve({ code: -1, error: err.message, cause: err.code }));
+    child.once('close', (code) => resolve({ code: code ?? -1 }));
   });
+}
+
+function startLogin(bin) {
+  if (bin.endsWith('.js')) return runInTerminal(process.execPath, [bin, 'login']);
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin)) {
+    return runInTerminal(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', '""%MCS_LOGIN_CLI%" login"'], {
+      windowsVerbatimArguments: true,
+      env: { ...process.env, MCS_LOGIN_CLI: bin },
+    });
+  }
+  return runInTerminal(bin, ['login']);
+}
+
+/** Install the official CLI on first use, then resume the same interactive login. */
+export async function runCodexLogin() {
+  const bin = findCodexBinary();
+  const result = await startLogin(bin);
+  if (result.cause !== 'ENOENT' || process.env.CODEX_BIN || bin !== 'codex') return result;
+
+  const cwd = managedCliDir();
+  fs.mkdirSync(cwd, { recursive: true });
+  console.error('Codex CLI is missing. Installing @openai/codex with npm ...');
+  const args = ['install', '--prefix', '.', '--no-save', '--no-package-lock', '--include=optional', '--no-audit', '--no-fund', '@openai/codex'];
+  const installed = process.platform === 'win32'
+    ? await runInTerminal(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm.cmd', ...args], { cwd })
+    : await runInTerminal('npm', args, { cwd });
+  if (installed.code !== 0) {
+    throw new Error(`Codex CLI installation failed (${installed.error || 'npm exit code ' + installed.code}). Check npm and the network, then retry login.`);
+  }
+  return startLogin(findCodexBinary());
 }
 
 /**

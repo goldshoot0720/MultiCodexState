@@ -25,7 +25,7 @@ public class CliService
     /// Run a CLI command with stdout/stderr captured (non-interactive use).
     /// Returns stdout text. Throws on non-zero exit.
     /// </summary>
-    public async Task<string> RunCapturedAsync(string arguments)
+    public async Task<string> RunCapturedAsync(string arguments, string? zipPath = null)
     {
         var (cmd, args) = ResolveCommand(arguments);
         var psi = new ProcessStartInfo
@@ -43,6 +43,7 @@ public class CliService
             StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         psi.EnvironmentVariables["CODEX_NO_UPDATE_CHECK"] = "1";
+        if (zipPath != null) psi.EnvironmentVariables["MULTICODEXSTATE_ZIP_PATH"] = zipPath;
 
         using var proc = new Process { StartInfo = psi };
         try

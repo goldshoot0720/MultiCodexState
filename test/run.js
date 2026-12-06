@@ -601,6 +601,34 @@ function parseJson(text) {
   }
 }
 
+if (process.platform === 'win32') {
+  const binDir = path.join(sandbox, 'mock npm & cli');
+  fs.mkdirSync(binDir);
+  // runTestCli inherits the user's environment. Use the existing spelling of Path
+  // so Node won't forward a second, case-insensitive Windows PATH key.
+  const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'PATH';
+  const env = { [pathKey]: binDir, CODEX_BIN: '', LOCALAPPDATA: sandbox, HOME: sandbox };
+  const npm = path.join(binDir, 'npm.cmd');
+  fs.writeFileSync(npm, [
+    '@echo off',
+    'if not "%1"=="install" exit /b 2',
+    'for %%a in (%*) do set "last=%%a"',
+    'if not "%last%"=="@openai/codex" exit /b 3',
+    'mkdir node_modules\\@openai\\codex\\bin',
+    'echo process.exit(process.argv[2] === "login" ? 37 : 99) > node_modules\\@openai\\codex\\bin\\codex.js',
+  ].join('\r\n'));
+  const first = await runTestCli(['login'], env);
+  check('missing Codex installs the official package and resumes login', first.err.includes('codex login exited with code 37'), first.err);
+  fs.writeFileSync(npm, '@exit /b 63\r\n');
+  const repeat = await runTestCli(['login'], env);
+  check('later logins reuse the installed CLI', repeat.err.includes('codex login exited with code 37') && !repeat.err.includes('Installing'), repeat.err);
+  fs.writeFileSync(path.join(binDir, 'codex.cmd'), '@if "%1"=="login" exit /b 41\r\n@exit /b 42\r\n');
+  const shim = await runTestCli(['login'], env);
+  check('Windows npm shim runs from a path containing spaces and &', shim.err.includes('codex login exited with code 41') && !shim.err.includes('Installing'), shim.err);
+  const override = await runTestCli(['login'], { ...env, CODEX_BIN: path.join(sandbox, 'missing.exe') });
+  check('an invalid explicit CODEX_BIN reports the launch failure', override.err.includes('ENOENT') && !override.err.includes('Installing'), override.err);
+}
+
 mock.mode = 'ok';
 mock.calls = { usage: 0, token: 0 };
 
@@ -836,6 +864,46 @@ for (const [file, progressLine, summaryLine] of installerExpectations) {
   check(`${file} repeats the version in the summary`, text.includes(summaryLine));
   check(`${file} derives the date from the commit`, text.includes('%cs'));
 }
+
+/* ------------------------------------------------------------------ */
+/* ZIP account backup and restore                                      */
+/* ------------------------------------------------------------------ */
+
+section('15. ZIP account backup and restore');
+const sourceHome = path.join(sandbox, 'zip-source');
+const targetHome = path.join(sandbox, 'zip-target');
+const zipSource = path.join(sourceHome, 'accounts');
+const zipTarget = path.join(targetHome, 'accounts');
+fs.mkdirSync(zipSource, { recursive: true });
+fs.mkdirSync(zipTarget, { recursive: true });
+fs.writeFileSync(path.join(zipSource, 'alpha_auth.json'), JSON.stringify(ALPHA));
+fs.writeFileSync(path.join(zipSource, 'beta_auth.json'), JSON.stringify(BETA));
+fs.writeFileSync(path.join(zipSource, 'note.txt'), 'ignore');
+fs.writeFileSync(path.join(zipTarget, 'beta_auth.json'), 'original');
+const archiveFile = path.join(sandbox, '帳號 backup.zip');
+const exported = await runTestCli(['export', archiveFile], { CODEX_STATE_HOME: sourceHome });
+eq('export succeeds for account archives', exported.code, 0);
+const destinationEnv = { CODEX_HOME: targetHome, CODEX_STATE_HOME: targetHome };
+const restored = await runTestCli(['import', archiveFile], destinationEnv);
+eq('import succeeds for a ZIP with spaces and Unicode in the path', restored.code, 0);
+check('restore reports new and existing accounts', restored.out.includes('Imported 1') && restored.out.includes('Skipped 1'));
+check('restored bytes match the exported account', fs.readFileSync(path.join(zipTarget, 'alpha_auth.json')).equals(fs.readFileSync(path.join(zipSource, 'alpha_auth.json'))));
+eq('existing account is preserved', fs.readFileSync(path.join(zipTarget, 'beta_auth.json'), 'utf8'), 'original');
+check('restore excludes other files and the live session', !fs.existsSync(path.join(zipTarget, 'note.txt')) && !fs.existsSync(path.join(targetHome, 'auth.json')));
+const repeated = await runTestCli(['import'], { ...destinationEnv, MULTICODEXSTATE_ZIP_PATH: archiveFile });
+check('GUI path and repeat imports are supported', repeated.code === 0 && repeated.out.includes('Skipped 2'));
+
+const { ZipFile } = (await import('yazl')).default;
+const { pipeline } = await import('node:stream/promises');
+const invalidZip = new ZipFile();
+invalidZip.addBuffer(Buffer.from(JSON.stringify(ALPHA)), 'new_auth.json');
+invalidZip.addBuffer(Buffer.from('invalid-json'), 'broken_auth.json');
+const invalidFile = path.join(sandbox, 'invalid.zip');
+const written = pipeline(invalidZip.outputStream, fs.createWriteStream(invalidFile));
+invalidZip.end();
+await written;
+const rejected = await runTestCli(['import', invalidFile], destinationEnv);
+check('bad account rejects the entire import before publishing new accounts', rejected.code !== 0 && !fs.existsSync(path.join(zipTarget, 'new_auth.json')));
 
 /* ------------------------------------------------------------------ */
 /* Summary                                                             */

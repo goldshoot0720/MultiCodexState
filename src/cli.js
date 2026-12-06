@@ -40,7 +40,7 @@ import {
 } from './ui.js';
 
 const CMD = 'MultiCodexState';
-const KNOWN_COMMANDS = ['login', 'add', 'logout', 'switch', 'use', 'list', 'ls', 'usage', 'update', 'upgrade', 'where', 'help'];
+const KNOWN_COMMANDS = ['login', 'add', 'logout', 'switch', 'use', 'list', 'ls', 'usage', 'export', 'import', 'update', 'upgrade', 'where', 'help'];
 
 /**
  * The "account" column. The email is the field that actually distinguishes
@@ -819,6 +819,8 @@ function cmdHelp() {
     ['list --usage', 'Include live quota and reset times (-u)'],
     ['usage [name...]', 'Show quota for all or selected accounts'],
     ['where', 'Show credential, archive and executable paths'],
+    ['export <file.zip>', 'Back up archived accounts to an unencrypted ZIP'],
+    ['import <file.zip>', 'Restore archived accounts and skip existing names'],
     ['update', 'Install the latest version (alias: upgrade, --check to inspect)'],
   ];
   const narrow = process.stdout.columns && process.stdout.columns < 72;
@@ -889,6 +891,14 @@ export async function runCli(argv) {
   }
 
   switch (cmd) {
+    case 'export':
+    case 'import': {
+      const file = rest[0] || process.env.MULTICODEXSTATE_ZIP_PATH;
+      if (rest.length > 1 || !file || !/\.zip$/i.test(file)) throw new Error(`Usage: ${CMD} ${cmd} <file.zip>`);
+      const { exportAccounts, importAccounts } = await import('./accountZip.js');
+      console.log(await (cmd === 'export' ? exportAccounts(file) : importAccounts(file)));
+      return;
+    }
     case 'login':
     case 'add':
       return cmdLogin(rest);

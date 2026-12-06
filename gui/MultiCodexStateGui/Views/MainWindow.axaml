@@ -19,6 +19,8 @@
                         <Button.Flyout>
                             <MenuFlyout>
                                 <MenuItem Header="Sign out" Command="{Binding LogoutCommand}" />
+                                <MenuItem Header="Export accounts to ZIP…" Click="OnExportZip" IsEnabled="{Binding !IsBusy}" />
+                                <MenuItem Header="Import accounts from ZIP…" Click="OnImportZip" IsEnabled="{Binding !IsBusy}" />
                                 <MenuItem Header="Check for updates" Command="{Binding CheckUpdateCommand}" />
                                 <MenuItem Header="Install update" Command="{Binding UpdateCommand}" IsEnabled="{Binding !IsBusy}" />
                                 <MenuItem Header="Accent color">

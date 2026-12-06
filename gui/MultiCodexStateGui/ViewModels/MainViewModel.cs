@@ -213,6 +213,37 @@ public partial class MainViewModel : ViewModelBase
 
     // ── Core CLI Commands ────────────────────────────────────────────
 
+    public async Task TransferAccountZipAsync(bool importing, string path)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        HasStatusError = false;
+        try
+        {
+            StatusText = importing ? "Importing accounts…" : "Exporting accounts…";
+            var result = await _cli.RunCapturedAsync(importing ? "import" : "export", path);
+            if (importing)
+            {
+                var existing = Accounts.Select(a => a.Name).ToHashSet();
+                foreach (var info in await _cli.GetAccountsAsync())
+                {
+                    if (existing.Contains(info.Name)) continue;
+                    var vm = new AccountViewModel();
+                    vm.ApplyAccount(info);
+                    Accounts.Add(vm);
+                }
+                IsEmpty = Accounts.Count == 0;
+                UpdateTelemetry();
+                ApplyFilterAndSort();
+            }
+            StatusText = result.Trim();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     [RelayCommand]
     private async Task RefreshAsync()
     {

@@ -179,7 +179,27 @@ The `id_token` payload carries the fields the tool displays:
 | `https://api.openai.com/auth.chatgpt_plan_type` | `free` / `plus` / `pro` | the plan column |
 | `https://api.openai.com/auth.chatgpt_account_id` | `72925193-…` | account identity |
 
+### ZIP account backup and restore
+
+In the desktop app, open **More → Export accounts to ZIP…** or **More → Import accounts from ZIP…**.
+The CLI supports the same operations.
+
+```sh
+MultiCodexState export "codex-accounts.zip"
+MultiCodexState import "codex-accounts.zip"
+```
+
+ZIPs work across Windows and macOS. They contain unencrypted sign-in credentials, so keep them private.
+Import validates the archive and skips existing account names. Use `switch` to activate an imported account.
+The default accounts directory is `%USERPROFILE%\.codex\accounts` on Windows and `~/.codex/accounts` on macOS.
+Run `MultiCodexState where --json` to see the configured path.
+
 ### `login`
+
+If the official Codex CLI is missing, the first login uses npm to install
+`@openai/codex` under `$CODEX_HOME/tools/multicodexstate-cli` (by default
+`~/.codex/tools/multicodexstate-cli`) and continues logging in. Future logins
+reuse that copy. Set `CODEX_BIN` to use a specific executable.
 
 `MultiCodexState login <name>` shells out to the real `codex login`, which performs the
 normal browser OAuth flow and writes `auth.json`. Once it exits cleanly we read
