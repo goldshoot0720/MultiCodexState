@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { json } from 'node:stream/consumers';
 
 import chalk from 'chalk';
 
 import {
   listAccounts,
+  deleteArchiveFiles,
   readLiveAuth,
   displayName,
   emailOf,
@@ -40,7 +43,7 @@ import {
 } from './ui.js';
 
 const CMD = 'MultiCodexState';
-const KNOWN_COMMANDS = ['login', 'add', 'logout', 'switch', 'use', 'list', 'ls', 'usage', 'export', 'import', 'update', 'upgrade', 'where', 'help'];
+const KNOWN_COMMANDS = ['login', 'add', 'logout', 'switch', 'use', 'list', 'ls', 'usage', 'export', 'import', 'delete', 'update', 'upgrade', 'where', 'help'];
 
 /**
  * The "account" column. The email is the field that actually distinguishes
@@ -232,7 +235,7 @@ function renderHeadroomSummary(results, width = frameWidth()) {
 }
 
 async function fetchAccountUsageWithProgress(account) {
-  if (!account.auth) return { ok: false, error: 'no credential' };
+  if (!account.auth) return { ok: false, error: account.error || 'no credential' };
   try {
     return await withProgress(`Fetching live quota for ${account.name}…`, () =>
       fetchUsage(account.auth, {
@@ -277,6 +280,7 @@ async function cmdList(argv) {
     writeJson(
       accounts.map((a) => ({
         name: a.name,
+        archiveFileName: path.basename(a.file),
         email: a.email,
         displayName: a.displayName,
         plan: a.plan,
@@ -411,7 +415,7 @@ async function usageRows(accounts) {
     };
 
     if (!a.auth) {
-      row.error = 'no credential';
+      row.error = a.error || 'no credential';
       rows.push(row);
       continue;
     }
@@ -820,7 +824,8 @@ function cmdHelp() {
     ['usage [name...]', 'Show quota for all or selected accounts'],
     ['where', 'Show credential, archive and executable paths'],
     ['export <file.zip>', 'Back up archived accounts to an unencrypted ZIP'],
-    ['import <file.zip>', 'Restore archived accounts and skip existing names'],
+    ['import <file>', 'Restore a Codex ZIP or *_auth.json and skip existing names'],
+    ['delete --yes <file>…', 'Delete the named *_auth.json files from the archive directory'],
     ['update', 'Install the latest version (alias: upgrade, --check to inspect)'],
   ];
   const narrow = process.stdout.columns && process.stdout.columns < 72;
@@ -891,10 +896,22 @@ export async function runCli(argv) {
   }
 
   switch (cmd) {
+    case 'delete': {
+      const [confirmation, ...names] = rest;
+      if (confirmation !== '--yes' || !names.length) throw new Error(`Usage: ${CMD} delete --yes <name_auth.json> [...]`);
+      const files = names.length === 1 && names[0] === '--stdin' ? await json(process.stdin) : names;
+      const { deleted, missing } = deleteArchiveFiles(files);
+      console.log(`Deleted ${deleted} archive(s). Already absent: ${missing}.`);
+      return;
+    }
     case 'export':
     case 'import': {
       const file = rest[0] || process.env.MULTICODEXSTATE_ZIP_PATH;
-      if (rest.length > 1 || !file || !/\.zip$/i.test(file)) throw new Error(`Usage: ${CMD} ${cmd} <file.zip>`);
+      const importing = cmd === 'import';
+      const supported = importing ? /(?:\.zip|_auth\.json)$/i : /\.zip$/i;
+      if (rest.length > 1 || !file || !supported.test(file)) {
+        throw new Error(`Usage: ${CMD} ${cmd} ${importing ? '<file.zip or name_auth.json>' : '<file.zip>'}`);
+      }
       const { exportAccounts, importAccounts } = await import('./accountZip.js');
       console.log(await (cmd === 'export' ? exportAccounts(file) : importAccounts(file)));
       return;

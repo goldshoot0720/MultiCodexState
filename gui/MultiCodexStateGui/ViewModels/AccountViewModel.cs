@@ -18,6 +18,8 @@ public partial class AccountViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasDisplayName))]
     private string? _name;
 
+    public string? ArchiveFileName { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEmail))]
     private string? _email;
@@ -208,6 +210,7 @@ public partial class AccountViewModel : ObservableObject
     public void ApplyAccount(AccountInfo info)
     {
         Name = info.Name;
+        ArchiveFileName = info.ArchiveFileName;
         Email = info.Email;
         DisplayName = info.DisplayName;
         Plan = info.Plan;

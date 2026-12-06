@@ -220,7 +220,7 @@ export function switchTo(name) {
     throw new Error(`unknown account "${name}". Available: ${available}`);
   }
   if (!target.auth || !hasCredential(target.auth)) {
-    throw new Error(`account "${name}" has no usable credential`);
+    throw new Error(`account "${name}": ${target.error || 'no usable credential'}`);
   }
 
   fs.mkdirSync(path.dirname(authJsonPath()), { recursive: true });

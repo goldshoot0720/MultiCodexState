@@ -10,6 +10,9 @@ public class AccountInfo
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
+    [JsonPropertyName("archiveFileName")]
+    public string? ArchiveFileName { get; set; }
+
     [JsonPropertyName("email")]
     public string? Email { get; set; }
 

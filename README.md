@@ -179,20 +179,29 @@ The `id_token` payload carries the fields the tool displays:
 | `https://api.openai.com/auth.chatgpt_plan_type` | `free` / `plus` / `pro` | the plan column |
 | `https://api.openai.com/auth.chatgpt_account_id` | `72925193-…` | account identity |
 
-### ZIP account backup and restore
+### Account backup and restore
 
-In the desktop app, open **More → Export accounts to ZIP…** or **More → Import accounts from ZIP…**.
+In the desktop app, open **More → Export accounts to ZIP…** or **More → Import Codex accounts…**.
 The CLI supports the same operations.
 
 ```sh
 MultiCodexState export "codex-accounts.zip"
 MultiCodexState import "codex-accounts.zip"
+MultiCodexState import "personal_auth.json"
 ```
 
 ZIPs work across Windows and macOS. They contain unencrypted sign-in credentials, so keep them private.
-Import validates the archive and skips existing account names. Use `switch` to activate an imported account.
+Import checks the contents of each account before saving any files. A Grok account, even with the same filename as a Codex account, stops the import with a message directing you to MultiGrokState. Existing account names are skipped. Use `switch` to activate an imported account.
 The default accounts directory is `%USERPROFILE%\.codex\accounts` on Windows and `~/.codex/accounts` on macOS.
 Run `MultiCodexState where --json` to see the configured path.
+
+To delete local archives, open **More → Delete account archives…**, check the filenames,
+then confirm with **Delete selected**. The current Codex session stays signed in.
+The CLI accepts one or more exact filenames from the configured archive directory:
+
+```sh
+MultiCodexState delete --yes personal_auth.json work_auth.json
+```
 
 ### `login`
 

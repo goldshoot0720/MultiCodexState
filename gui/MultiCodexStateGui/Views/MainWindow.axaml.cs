@@ -45,11 +45,37 @@ public partial class MainWindow : Window
 
     private static readonly FilePickerFileType ZipType = new("ZIP archive") { Patterns = ["*.zip"] };
 
-    private async void OnExportZip(object? sender, RoutedEventArgs e) => await PickAccountZipAsync(false);
+    private static readonly FilePickerFileType AccountBackupType = new("Codex backups (*.zip, *_auth.json)")
+    {
+        Patterns = ["*.zip", "*_auth.json"],
+        AppleUniformTypeIdentifiers = ["public.zip-archive", "public.json"],
+    };
 
-    private async void OnImportZip(object? sender, RoutedEventArgs e) => await PickAccountZipAsync(true);
+    private async void OnExportZip(object? sender, RoutedEventArgs e) => await PickAccountFileAsync(false);
 
-    private async Task PickAccountZipAsync(bool importing)
+    private async void OnImportAccounts(object? sender, RoutedEventArgs e) => await PickAccountFileAsync(true);
+
+    private async void OnDeleteArchives(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || vm.IsBusy || vm.IsEmpty) return;
+        try
+        {
+            var files = vm.Accounts.Select(a => a.ArchiveFileName).OfType<string>().ToArray();
+            if (files.Length != vm.Accounts.Count)
+                throw new InvalidOperationException("Update the MultiCodexState CLI to delete account archives.");
+            var dialog = new DeleteArchivesWindow();
+            dialog.SetFiles(files);
+            var selected = await dialog.ShowDialog<string[]?>(this);
+            if (selected is { Length: > 0 }) await vm.DeleteArchivesAsync(selected);
+        }
+        catch (Exception ex)
+        {
+            vm.HasStatusError = true;
+            vm.StatusText = ex.Message;
+        }
+    }
+
+    private async Task PickAccountFileAsync(bool importing)
     {
         if (DataContext is not MainViewModel vm || vm.IsBusy) return;
         try
@@ -57,7 +83,7 @@ public partial class MainWindow : Window
             using var file = importing
                 ? (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
-                    Title = "Import account ZIP", FileTypeFilter = [ZipType],
+                    Title = "Import Codex accounts from ZIP or *_auth.json", FileTypeFilter = [AccountBackupType],
                 })).FirstOrDefault()
                 : await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
@@ -66,8 +92,8 @@ public partial class MainWindow : Window
                     DefaultExtension = "zip", FileTypeChoices = [ZipType], ShowOverwritePrompt = true,
                 });
             if (file == null) return;
-            var path = file.TryGetLocalPath() ?? throw new IOException("Choose a local ZIP file.");
-            await vm.TransferAccountZipAsync(importing, path);
+            var path = file.TryGetLocalPath() ?? throw new IOException("Choose a local file.");
+            await vm.TransferAccountFileAsync(importing, path);
         }
         catch (Exception ex)
         {

@@ -41,7 +41,7 @@ SWIFT
 # Finder resource fork above: a bundle reads CFBundleIconFile, not a fork.
 app="$work/payload/MultiCodexState.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$work/payload/MultiCodexState" "$app/Contents/MacOS/MultiCodexStateGui"
+cp -X "$work/payload/MultiCodexState" "$app/Contents/MacOS/MultiCodexStateGui"
 chmod +x "$app/Contents/MacOS/MultiCodexStateGui"
 cp "$repo/gui/macos/Info.plist" "$app/Contents/Info.plist"
 
@@ -54,6 +54,8 @@ for size in 16 32 64 128 256 512; do
 done
 cp "$src" "$iconset/icon_512x512@2x.png"
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
+/usr/bin/codesign --force --sign - "$app"
+/usr/bin/codesign --verify --strict "$app"
 
 # --- ship ------------------------------------------------------------------
 

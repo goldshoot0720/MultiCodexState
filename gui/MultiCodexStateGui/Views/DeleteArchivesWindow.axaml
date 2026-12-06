@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MultiCodexStateGui.Views.DeleteArchivesWindow" Title="Delete account archives"
+        Width="460" Height="420" MinWidth="340" MinHeight="250"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="12">
+        <TextBlock Text="Choose the archived files to permanently delete. Your current Codex session stays signed in."
+                   TextWrapping="Wrap" />
+        <ScrollViewer Grid.Row="1">
+            <StackPanel x:Name="FileChoices" />
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+            <Button x:Name="DeleteButton" Content="Delete selected" IsEnabled="False"
+                    Foreground="{StaticResource ErrorBrush}" Click="OnDelete" />
+        </StackPanel>
+    </Grid>
+</Window>

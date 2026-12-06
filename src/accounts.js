@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { authJsonPath, accountsDir, accountFilePath, accountNameFromFile } from './paths.js';
+import { authJsonPath, accountsDir, accountFilePath, accountNameFromFile, isArchiveFileName } from './paths.js';
 
 /**
  * Codex's auth.json is a single flat object (unlike Grok's scope-keyed map):
@@ -46,10 +46,20 @@ export function tokensOf(auth) {
   return t && typeof t === 'object' ? t : {};
 }
 
-/** True when the payload carries something we could authenticate with. */
-export function hasCredential(auth) {
+/** Validate the archive format offline. Messages may be shown in the GUI. */
+export function credentialProblem(auth) {
+  if (auth && typeof auth === 'object' &&
+      Object.keys(auth).some(key => /^https:\/\/auth\.x\.ai\/?::/i.test(key))) {
+    return 'Grok account format detected. Open this backup in MultiGrokState.';
+  }
   const t = tokensOf(auth);
-  return Boolean(t.access_token || t.refresh_token || (auth && auth.OPENAI_API_KEY));
+  const credentials = [t.access_token, t.refresh_token, auth?.OPENAI_API_KEY];
+  if (credentials.some(value => typeof value === 'string' && value.trim().length > 0)) return null;
+  return 'Expected a Codex account with sign-in tokens or an OpenAI API key.';
+}
+
+export function hasCredential(auth) {
+  return credentialProblem(auth) === null;
 }
 
 /** Decode a JWT payload without verifying the signature (we only read claims). */
@@ -178,6 +188,8 @@ export function listAccounts() {
       const name = accountNameFromFile(file);
       try {
         const auth = readJsonFile(file);
+        const problem = credentialProblem(auth);
+        if (problem) throw new Error(problem);
         const st = tokenStatus(auth);
         return {
           name,
@@ -186,7 +198,7 @@ export function listAccounts() {
           email: emailOf(auth),
           plan: planTypeOf(auth),
           displayName: displayName(auth),
-          status: hasCredential(auth) ? st.state : 'invalid',
+          status: st.state,
           expiresAt: st.expiresAt,
         };
       } catch (err) {
@@ -199,7 +211,7 @@ export function listAccounts() {
           displayName: name,
           status: 'invalid',
           expiresAt: null,
-          error: err.message,
+          error: err instanceof SyntaxError ? 'Invalid account JSON.' : err.message,
         };
       }
     });
@@ -230,10 +242,32 @@ export function updateAccountTokens(name, tokens) {
 }
 
 export function deleteAccount(name) {
-  const file = accountFilePath(name);
-  if (!fs.existsSync(file)) return false;
-  fs.unlinkSync(file);
-  return true;
+  return deleteArchiveFiles([path.basename(accountFilePath(name))]).deleted === 1;
+}
+
+export function deleteArchiveFiles(fileNames) {
+  if (!Array.isArray(fileNames) || !fileNames.length || !fileNames.every(isArchiveFileName)) {
+    throw new Error('Select exact *_auth.json filenames from the account archive directory.');
+  }
+  const dir = accountsDir();
+  const unique = [...new Set(fileNames)];
+  const targets = unique.map(name => path.join(dir, name));
+  for (const file of targets) {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw new Error(`Expected a regular archive file: ${path.basename(file)}`);
+  }
+  let deleted = 0;
+  for (const file of targets) {
+    try {
+      fs.unlinkSync(file);
+      deleted++;
+    } catch (err) {
+      if (err.code !== 'ENOENT') {
+        throw new Error(`Deleted ${deleted} archive(s) before ${path.basename(file)} failed (${err.code}).`);
+      }
+    }
+  }
+  return { deleted, missing: unique.length - deleted };
 }
 
 /** True when the live auth.json holds the same identity as the named archive. */

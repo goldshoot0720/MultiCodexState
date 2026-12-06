@@ -577,13 +577,14 @@ section('11. --json output');
  * runCli) is deliberate: it is the only way to catch a stray banner or
  * update notice corrupting the document.
  */
-function runTestCli(args, extraEnv = {}) {
+function runTestCli(args, extraEnv = {}, input = null) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'multicodexstate.js'), ...args], {
       cwd: ROOT,
       env: { ...process.env, CODEX_HOME: codexHome, CODEX_NO_UPDATE_CHECK: '1', ...extraEnv },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+    if (input !== null) child.stdin.end(input);
     let out = '';
     let err = '';
     child.stdout.on('data', (c) => (out += c));
@@ -904,6 +905,72 @@ invalidZip.end();
 await written;
 const rejected = await runTestCli(['import', invalidFile], destinationEnv);
 check('bad account rejects the entire import before publishing new accounts', rejected.code !== 0 && !fs.existsSync(path.join(zipTarget, 'new_auth.json')));
+
+const grok = { 'https://auth.x.ai::test-client': { key: 'test-only-grok-key', refresh_token: 'test-only-refresh' } };
+const fileName = 'personal_auth.json';
+const singleFile = path.join(zipSource, fileName);
+const savedFile = path.join(zipTarget, fileName);
+fs.writeFileSync(singleFile, JSON.stringify(ALPHA));
+const single = await runTestCli(['import'], { ...destinationEnv, MULTICODEXSTATE_ZIP_PATH: singleFile });
+check('the desktop picker can import one Codex JSON', single.code === 0 && single.out.includes('Imported 1') &&
+  fs.readFileSync(savedFile).equals(fs.readFileSync(singleFile)));
+const fromOtherFolder = path.join(sandbox, fileName);
+fs.writeFileSync(fromOtherFolder, JSON.stringify(grok));
+const wrongProvider = await runTestCli(['import', fromOtherFolder], destinationEnv);
+check('Grok JSON with the same filename is diagnosed before duplicate handling', wrongProvider.code !== 0 &&
+  wrongProvider.err.includes('MultiGrokState') && !wrongProvider.err.includes('test-only-grok-key') &&
+  fs.readFileSync(savedFile).equals(fs.readFileSync(singleFile)));
+fs.writeFileSync(fromOtherFolder, JSON.stringify(BETA));
+const duplicate = await runTestCli(['import', fromOtherFolder], destinationEnv);
+check('different Codex credentials with the same filename preserve the original', duplicate.code === 0 &&
+  duplicate.out.includes('Skipped 1') && fs.readFileSync(savedFile).equals(fs.readFileSync(singleFile)));
+
+const mixedZip = new ZipFile();
+mixedZip.addBuffer(Buffer.from(JSON.stringify(BETA)), 'accounts/pending_auth.json');
+mixedZip.addBuffer(Buffer.from(JSON.stringify(grok)), 'accounts/' + fileName);
+const mixedFile = path.join(sandbox, 'codex-backup.zip');
+const mixedWritten = pipeline(mixedZip.outputStream, fs.createWriteStream(mixedFile));
+mixedZip.end();
+await mixedWritten;
+const mixed = await runTestCli(['import', mixedFile], destinationEnv);
+check('a mixed ZIP identifies the Grok file and writes no accounts', mixed.code !== 0 &&
+  mixed.err.includes(fileName) && mixed.err.includes('MultiGrokState') &&
+  !fs.existsSync(path.join(zipTarget, 'pending_auth.json')));
+check('Codex API keys and refresh-only archives are supported', accounts.hasCredential({ OPENAI_API_KEY: 'fixture' }) &&
+  accounts.hasCredential({ tokens: { refresh_token: 'fixture' } }));
+check('wrong credential types and ambiguous provider files are rejected',
+  !accounts.hasCredential({ tokens: { access_token: {} }, OPENAI_API_KEY: ' ' }) &&
+  !accounts.hasCredential({ ...ALPHA, ...grok }));
+fs.writeFileSync(fromOtherFolder, '{"private-test-text":');
+const malformed = await runTestCli(['import', fromOtherFolder], destinationEnv);
+check('invalid JSON reports the filename without leaking file contents', malformed.code !== 0 &&
+  malformed.err.includes(fileName) && !malformed.err.includes('private-test-text'));
+check('a bare live auth.json cannot be imported as an archive',
+  (await runTestCli(['import', path.join(targetHome, 'auth.json')], destinationEnv)).code !== 0);
+
+section('16. delete selected archives');
+const liveSession = path.join(targetHome, 'auth.json');
+fs.writeFileSync(liveSession, JSON.stringify(ALPHA));
+const unicodeArchive = '工作 & home_auth.json';
+fs.writeFileSync(path.join(zipTarget, unicodeArchive), JSON.stringify(BETA));
+const deleteSelection = ['alpha_auth.json', unicodeArchive];
+const rowsBeforeDelete = JSON.parse((await runTestCli(['list', '--json'], destinationEnv)).out);
+check('list supplies exact archive filenames for selection',
+  deleteSelection.every(name => rowsBeforeDelete.some(row => row.archiveFileName === name)));
+const unconfirmed = await runTestCli(['delete', ...deleteSelection], destinationEnv);
+check('deleting requires explicit confirmation', unconfirmed.code !== 0 && fs.existsSync(path.join(zipTarget, unicodeArchive)));
+for (const invalid of ['../outside_auth.json', 'auth.json', '*_auth.json']) {
+  const unsafe = await runTestCli(['delete', '--yes', deleteSelection[0], invalid], destinationEnv);
+  check(`invalid archive selection ${invalid} blocks the whole batch`, unsafe.code !== 0 &&
+    fs.existsSync(path.join(zipTarget, deleteSelection[0])));
+}
+const removeSelected = await runTestCli(['delete', '--yes', '--stdin'], destinationEnv, JSON.stringify(deleteSelection));
+check('GUI batch deletion removes the selected archives', removeSelected.code === 0 &&
+  removeSelected.out.includes('Deleted 2') && deleteSelection.every(name => !fs.existsSync(path.join(zipTarget, name))));
+check('deleting an active archive keeps the current session and other archives',
+  fs.readFileSync(liveSession, 'utf8') === JSON.stringify(ALPHA) && fs.existsSync(savedFile));
+const retryDelete = await runTestCli(['delete', '--yes', ...deleteSelection], destinationEnv);
+check('a repeated deletion reports missing archives', retryDelete.code === 0 && retryDelete.out.includes('Already absent: 2'));
 
 /* ------------------------------------------------------------------ */
 /* Summary                                                             */

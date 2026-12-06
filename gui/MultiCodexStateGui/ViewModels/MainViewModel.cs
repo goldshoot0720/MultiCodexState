@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -213,7 +214,7 @@ public partial class MainViewModel : ViewModelBase
 
     // ── Core CLI Commands ────────────────────────────────────────────
 
-    public async Task TransferAccountZipAsync(bool importing, string path)
+    public async Task TransferAccountFileAsync(bool importing, string path)
     {
         if (IsBusy) return;
         IsBusy = true;
@@ -222,26 +223,46 @@ public partial class MainViewModel : ViewModelBase
         {
             StatusText = importing ? "Importing accounts…" : "Exporting accounts…";
             var result = await _cli.RunCapturedAsync(importing ? "import" : "export", path);
-            if (importing)
-            {
-                var existing = Accounts.Select(a => a.Name).ToHashSet();
-                foreach (var info in await _cli.GetAccountsAsync())
-                {
-                    if (existing.Contains(info.Name)) continue;
-                    var vm = new AccountViewModel();
-                    vm.ApplyAccount(info);
-                    Accounts.Add(vm);
-                }
-                IsEmpty = Accounts.Count == 0;
-                UpdateTelemetry();
-                ApplyFilterAndSort();
-            }
+            if (importing) await ReloadArchiveListAsync();
             StatusText = result.Trim();
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    public async Task DeleteArchivesAsync(string[] fileNames)
+    {
+        if (IsBusy || fileNames.Length == 0) return;
+        IsBusy = true;
+        HasStatusError = false;
+        try
+        {
+            StatusText = (await _cli.RunCapturedAsync("delete --yes --stdin",
+                input: JsonSerializer.Serialize(fileNames))).Trim();
+        }
+        finally
+        {
+            try { await ReloadArchiveListAsync(); }
+            finally { IsBusy = false; }
+        }
+    }
+
+    private async Task ReloadArchiveListAsync()
+    {
+        var infos = await _cli.GetAccountsAsync();
+        var previous = Accounts.ToLookup(a => a.ArchiveFileName ?? a.Name);
+        Accounts.Clear();
+        foreach (var info in infos)
+        {
+            var account = previous[info.ArchiveFileName ?? info.Name].FirstOrDefault() ?? new AccountViewModel();
+            account.ApplyAccount(info);
+            Accounts.Add(account);
+        }
+        IsEmpty = Accounts.Count == 0;
+        UpdateTelemetry();
+        ApplyFilterAndSort();
     }
 
     [RelayCommand]

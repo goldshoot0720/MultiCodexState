@@ -39,3 +39,8 @@ export function sanitizeName(name) {
 export function accountNameFromFile(file) {
   return path.basename(file).replace(/_auth\.json$/i, '');
 }
+
+export function isArchiveFileName(name) {
+  return typeof name === 'string' && /^.+_auth\.json$/i.test(name) &&
+    !/[<>:"/\\|?*\x00-\x1f]/.test(name) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
+}

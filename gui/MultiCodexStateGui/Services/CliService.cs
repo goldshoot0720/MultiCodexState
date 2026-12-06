@@ -25,7 +25,7 @@ public class CliService
     /// Run a CLI command with stdout/stderr captured (non-interactive use).
     /// Returns stdout text. Throws on non-zero exit.
     /// </summary>
-    public async Task<string> RunCapturedAsync(string arguments, string? zipPath = null)
+    public async Task<string> RunCapturedAsync(string arguments, string? zipPath = null, string? input = null)
     {
         var (cmd, args) = ResolveCommand(arguments);
         var psi = new ProcessStartInfo
@@ -35,6 +35,8 @@ public class CliService
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = input != null,
+            StandardInputEncoding = input == null ? null : new System.Text.UTF8Encoding(false),
             CreateNoWindow = true,
             // The CLI emits UTF-8. Without this, .NET decodes redirected output
             // with the machine's ANSI code page (e.g. CP950), which mangles CJK
@@ -61,6 +63,11 @@ public class CliService
 
         var stdoutTask = proc.StandardOutput.ReadToEndAsync();
         var stderrTask = proc.StandardError.ReadToEndAsync();
+        if (input != null)
+        {
+            using var stdin = proc.StandardInput;
+            await stdin.WriteAsync(input);
+        }
         await proc.WaitForExitAsync();
 
         var stdout = await stdoutTask;
