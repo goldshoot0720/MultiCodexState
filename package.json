@@ -1,6 +1,6 @@
 {
   "name": "multi-codex-state",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Multi-account manager for Codex CLI — login/logout via auth.json copy, plus live usage/quota panel",
   "type": "module",
   "bin": {
