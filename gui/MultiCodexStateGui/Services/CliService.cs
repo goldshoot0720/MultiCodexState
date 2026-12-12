@@ -18,9 +18,6 @@ public class CliService
         PropertyNameCaseInsensitive = true,
     };
 
-    // Event raised when an interactive command finishes so the VM can refresh.
-    public event EventHandler? InteractiveCommandCompleted;
-
     /// <summary>
     /// Run a CLI command with stdout/stderr captured (non-interactive use).
     /// Returns stdout text. Throws on non-zero exit.
@@ -45,6 +42,12 @@ public class CliService
             StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         psi.EnvironmentVariables["CODEX_NO_UPDATE_CHECK"] = "1";
+        if (OperatingSystem.IsMacOS())
+        {
+            // Finder's PATH lacks the directories containing npm and Node.
+            var path = psi.EnvironmentVariables["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin";
+            psi.EnvironmentVariables["PATH"] = $"{path}:/opt/homebrew/bin:/usr/local/bin";
+        }
         if (zipPath != null) psi.EnvironmentVariables["MULTICODEXSTATE_ZIP_PATH"] = zipPath;
 
         using var proc = new Process { StartInfo = psi };
@@ -84,30 +87,6 @@ public class CliService
         return stdout;
     }
 
-    /// <summary>
-    /// Run an interactive command in a visible terminal window (login, etc.).
-    /// Fires <see cref="InteractiveCommandCompleted"/> when the window closes.
-    /// </summary>
-    public void RunInteractive(string arguments)
-    {
-        var (cmd, args) = ResolveCommandInteractive(arguments);
-        var psi = new ProcessStartInfo
-        {
-            FileName = cmd,
-            Arguments = args,
-            UseShellExecute = true,
-            CreateNoWindow = false,
-            WindowStyle = ProcessWindowStyle.Normal,
-        };
-
-        var proc = Process.Start(psi);
-        if (proc == null) return;
-
-        proc.EnableRaisingEvents = true;
-        proc.Exited += (_, _) =>
-            InteractiveCommandCompleted?.Invoke(this, EventArgs.Empty);
-    }
-
     public async Task<List<AccountInfo>> GetAccountsAsync()
     {
         var json = await RunCapturedAsync("list --json");
@@ -131,19 +110,9 @@ public class CliService
         await RunCapturedAsync($"switch \"{name}\"");
     }
 
-    public void Login(string? name)
-    {
-        var arg = string.IsNullOrWhiteSpace(name) ? "login" : $"login {name}";
-        RunInteractive(arg);
-    }
+    public Task LoginAsync() => RunCapturedAsync("login");
 
-    public void Logout(string? name, bool force)
-    {
-        var parts = new List<string> { "logout" };
-        if (!string.IsNullOrWhiteSpace(name)) parts.Add(name);
-        if (force) parts.Add("-f");
-        RunInteractive(string.Join(' ', parts));
-    }
+    public Task LogoutAsync() => RunCapturedAsync("logout");
 
     public async Task<(bool ok, string message)> UpdateAsync(bool checkOnly)
     {
@@ -277,44 +246,16 @@ public class CliService
 
         var installed = FindInstalledCli();
         if (installed != null)
-            return (installed.Value.fileName, WithPrefix(installed.Value.argsPrefix, cliArgs));
-
-        if (OperatingSystem.IsWindows())
-            return ("cmd.exe", $"/c MultiCodexState {cliArgs}");
-        return ("MultiCodexState", cliArgs);
-    }
-
-    /// <summary>
-    /// Resolve the command for interactive (visible terminal) runs.
-    /// Appends <c>&amp; pause</c> on Windows so the window stays open long
-    /// enough for the user to read the OAuth progress and any errors.
-    /// </summary>
-    private (string fileName, string arguments) ResolveCommandInteractive(string cliArgs)
-    {
-        var over = Environment.GetEnvironmentVariable("MULTICODEXSTATE_CLI");
-        if (!string.IsNullOrWhiteSpace(over))
-            return (over, cliArgs);
-
-        var repo = FindRepoCli();
-        if (repo != null)
-        {
-            if (OperatingSystem.IsWindows())
-                return ("cmd.exe", $"/c node \"{repo}\" {cliArgs} & pause");
-            return (FindNode(), $"\"{repo}\" {cliArgs}");
-        }
-
-        var installed = FindInstalledCli();
-        if (installed != null)
         {
             var (fileName, prefix) = installed.Value;
             var args = WithPrefix(prefix, cliArgs);
-            // Keep the window open on Windows so OAuth output stays readable.
-            if (OperatingSystem.IsWindows()) return ("cmd.exe", $"/c {fileName} {args} & pause");
+            if (OperatingSystem.IsWindows() && fileName.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
+                return ("cmd.exe", $"/d /s /c \"\"{fileName}\" {args}\"");
             return (fileName, args);
         }
 
         if (OperatingSystem.IsWindows())
-            return ("cmd.exe", $"/c MultiCodexState {cliArgs} & pause");
+            return ("cmd.exe", $"/c MultiCodexState {cliArgs}");
         return ("MultiCodexState", cliArgs);
     }
 }

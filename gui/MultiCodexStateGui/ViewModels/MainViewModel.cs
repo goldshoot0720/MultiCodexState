@@ -127,7 +127,6 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(CliService cli)
     {
         _cli = cli;
-        _cli.InteractiveCommandCompleted += OnInteractiveCommandCompleted;
 
         // Auto-load once the window has rendered.
         Dispatcher.UIThread.Post(async () => await RefreshAsync());
@@ -140,16 +139,6 @@ public partial class MainViewModel : ViewModelBase
     partial void OnHasStatusErrorChanged(bool value)
     {
         if (value) ToastMessage = null;
-    }
-
-    private async void OnInteractiveCommandCompleted(object? sender, EventArgs e)
-    {
-        await Dispatcher.UIThread.InvokeAsync(async () =>
-        {
-            StatusText = "Command finished - refreshing...";
-            HasStatusError = false;
-            await RefreshAsync();
-        });
     }
 
     // ── Theme & Visual Commands ──────────────────────────────────────
@@ -371,37 +360,37 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Login()
-    {
-        try
-        {
-            _cli.Login(null);
-            StatusText = "Login window opened - complete the browser flow, then close the window.";
-            HasStatusError = false;
-            ShowToast("Codex login terminal launched");
-        }
-        catch (Exception ex)
-        {
-            StatusText = $"Login failed: {ex.Message}";
-            HasStatusError = true;
-        }
-    }
+    private Task LoginAsync() => ChangeSessionAsync(signIn: true);
 
     [RelayCommand]
-    private void Logout()
+    private Task LogoutAsync() => ChangeSessionAsync(signIn: false);
+
+    private async Task ChangeSessionAsync(bool signIn)
     {
+        if (IsBusy) return;
+        IsBusy = true;
+        HasStatusError = false;
+        StatusText = signIn
+            ? "Starting Codex sign-in… Continue in your browser when it opens."
+            : "Signing out of Codex…";
         try
         {
-            _cli.Logout(null, false);
-            StatusText = "Logout window opened - close it when done.";
-            HasStatusError = false;
-            ShowToast("Codex logout terminal launched");
+            if (signIn) await _cli.LoginAsync();
+            else await _cli.LogoutAsync();
         }
         catch (Exception ex)
         {
-            StatusText = $"Logout failed: {ex.Message}";
+            StatusText = signIn ? $"Login failed: {ex.Message}" : $"Logout failed: {ex.Message}";
             HasStatusError = true;
+            return;
         }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        ShowToast(signIn ? "Signed in with Codex" : "Signed out of Codex");
+        await RefreshAsync();
     }
 
     [RelayCommand]

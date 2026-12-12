@@ -24,6 +24,10 @@ A live `usage` call refreshes tokens. Run it only when the task needs current qu
 
 ## macOS window
 
+For desktop delivery, including `複製單一執行檔至桌面`, run `bash gui/macos/package-single.sh <temporary-directory>` and copy only `MultiCodexState.app` to the Desktop. The bundle contains a single self-contained executable. Opening the loose binary in Finder also opens Terminal. Launch the bundle through Finder or Launch Services and verify that no Terminal window opens behind the dashboard.
+
+Keep GUI sign-in and sign-out terminal-free. Use the captured CLI process and show progress and errors in the dashboard. Sign-in may open the browser.
+
 `App.axaml` `Name` is the menu-bar title. `gui/run.sh` publishes a self-contained `.app` so the Dock shows that name and `Assets/app-icon.png`. Launching the DLL with `dotnet` shows "Avalonia Application".
 
 The project targets `net8.0` and rolls forward to a newer runtime. A Finder launch does not inherit a shell `PATH`; `CliService` resolves `node` itself, including `/opt/homebrew/bin/node`.

@@ -15,7 +15,7 @@ const string fixture = "MULTICODEXSTATE_SMOKE_CASE";
 if (args.Length > 0)
 {
     var scenario = Environment.GetEnvironmentVariable(fixture);
-    if (scenario == "offline" && args is ["usage", "--json"])
+    if (scenario == "offline" && (args is ["usage", "--json"] or ["login"]))
     {
         Console.Error.WriteLine("Connection failed");
         Environment.ExitCode = 1;
@@ -23,11 +23,13 @@ if (args.Length > 0)
     }
     Console.WriteLine(args switch
     {
+        ["login"] => "Signed in",
+        ["logout"] => "Signed out",
         ["switch", "solo"] => "Switched",
         ["list", "--json"] => $$"""
             [
               {"name":"studio","displayName":"Avery Lin","email":"studio@example.com","archiveFileName":"studio_auth.json",
-               "isActive":{{(scenario == "solo" ? "false" : "true")}},"status":"expired"},
+               "isActive":{{(scenario is "solo" or "signed-out" ? "false" : "true")}},"status":"expired"},
               {"name":"solo","status":"valid","plan":"free","isActive":{{(scenario == "solo" ? "true" : "false")}}},
               {"name":"archived","status":"expired"}
             ]
@@ -140,6 +142,16 @@ Check(vm.SortMode == "remaining", "Clear filters without changing order");
 Environment.SetEnvironmentVariable(fixture, "solo");
 WaitFor(vm.SwitchCommand.ExecuteAsync(vm.Accounts[1]));
 Check(vm.ActiveAccount?.Name == "solo" && vm.FilteredAccounts[0].IsActive, "Refresh the active marker after switching");
+Environment.SetEnvironmentVariable(fixture, "signed-out");
+WaitFor(vm.LogoutCommand.ExecuteAsync(null));
+Check(!vm.IsBusy && !vm.HasStatusError && !vm.HasActiveAccount, "Refresh after sign-out");
+Environment.SetEnvironmentVariable(fixture, "offline");
+WaitFor(vm.LoginCommand.ExecuteAsync(null));
+Check(!vm.IsBusy && vm.HasStatusError && vm.StatusText.Contains("Connection failed"),
+    "Show sign-in failure in the dashboard");
+Environment.SetEnvironmentVariable(fixture, null);
+WaitFor(vm.LoginCommand.ExecuteAsync(null));
+Check(!vm.IsBusy && !vm.HasStatusError && vm.ActiveAccount?.Name == "studio", "Refresh after sign-in");
 Environment.SetEnvironmentVariable(fixture, "offline");
 vm.LastRefreshedText = "Previous sync";
 WaitFor(vm.RefreshCommand.ExecuteAsync(null));
