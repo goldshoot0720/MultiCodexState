@@ -42,7 +42,7 @@ if (args.Length > 0)
               {"name":"studio","email":"studio@example.com","ok":true,"planType":"pro","status":"valid",
                "expiresAt":4102444800000,"resetCredits":2,"modelUsage":{"nested":{},"example":21},
                "windows":[{"label":"5h","usedPercent":32,"remainingPercent":68},{"label":"weekly","usedPercent":64,"remainingPercent":36}]},
-              {"name":"solo","ok":true,"windows":[{"label":"monthly","usedPercent":17,"remainingPercent":83}]},
+              {"name":"solo","ok":true,"resetCredits":0,"windows":[{"label":"monthly","usedPercent":17,"remainingPercent":83}]},
               {"name":"archived","ok":false,"error":"Sign in again"}
             ]
             """,
@@ -70,6 +70,12 @@ Dispatcher.UIThread.MainLoop(timeout.Token);
 Check(!vm.IsBusy && !vm.HasStatusError && vm.TotalCount == 3, $"Accounts loaded ({vm.StatusText})");
 Check(vm.ActiveAccount?.Windows.Count == 2 && vm.Accounts[1].Windows.Count == 1, "Plan-specific windows");
 Check(vm.TotalResetCreditsText == "2" && vm.Accounts[0].HasCredits, "Reset credits without a balance");
+using var loadedFrame = window.CaptureRenderedFrame();
+var resetCounts = window.GetVisualDescendants().OfType<TextBlock>()
+    .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("resetCount"))
+    .ToDictionary(t => ((AccountViewModel)t.DataContext!).Name!, t => t.Text);
+Check(resetCounts["studio"] == "2" && resetCounts["solo"] == "0" && resetCounts["archived"] == "—",
+    "Show each account's reset count, zero or unavailable before expanding details");
 Check(vm.Accounts[0].ModelUsageItems.Single().Model == "example", "Numeric model usage only");
 Check(vm.ActiveAccount is { IsHealthy: true, ExpiresAt: 4102444800000 } && vm.HealthyCount == 2,
     "Use renewed status and expiry without a second refresh");

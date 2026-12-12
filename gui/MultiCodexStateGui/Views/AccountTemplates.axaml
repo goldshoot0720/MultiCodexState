@@ -55,7 +55,7 @@
     <DataTemplate x:Key="AccountRow" DataType="vm:AccountViewModel">
         <Border Classes="account" Classes.active="{Binding IsActive}">
             <Grid RowDefinitions="Auto,Auto" VerticalAlignment="Center">
-                <Grid Classes="columns" ColumnDefinitions="1.04*,Auto,1.52*,Auto">
+                <Grid Classes="columns" ColumnDefinitions="1.04*,Auto,1.52*,Auto,Auto">
                     <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
                         <Border Classes="avatar" Tag="{Binding AvatarTone}">
                             <TextBlock Text="{Binding AvatarText}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -94,7 +94,14 @@
                         <TextBlock Classes="error" Text="{Binding Error}" FontSize="12" IsVisible="{Binding HasError}" TextWrapping="Wrap"
                                    TextTrimming="CharacterEllipsis" MaxLines="{Binding ErrorMaxLines}" ToolTip.Tip="{Binding Error}" />
                     </StackPanel>
-                    <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" ColumnSpacing="6">
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="6" ToolTip.Tip="Available resets for this account">
+                        <TextBlock Classes="meta" Text="Reset credits" HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                            <Path Classes="icon" Data="{StaticResource CreditsIcon}" Width="15" Height="15" />
+                            <TextBlock Classes="label resetCount" Text="{Binding ResetCredits, StringFormat='{}{0:0.##}', TargetNullValue='—'}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Grid Grid.Column="4" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" ColumnSpacing="6">
                         <Panel Classes="action">
                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center"
                                         VerticalAlignment="Center" IsVisible="{Binding IsActive}">

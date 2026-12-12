@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:MultiCodexStateGui.ViewModels" x:Class="MultiCodexStateGui.Views.MainWindow"
         x:DataType="vm:MainViewModel" Title="MultiCodexState" Icon="/Assets/app-icon.png"
-        Width="1100" Height="800" MinWidth="740" MinHeight="500" WindowStartupLocation="CenterScreen"
+        Width="1440" Height="940" MinWidth="740" MinHeight="500" WindowStartupLocation="CenterScreen"
         ExtendClientAreaTitleBarHeightHint="64">
     <Window.Resources>
         <ResourceDictionary>
@@ -120,7 +120,7 @@
                                     <Path Classes="icon" Data="{StaticResource CreditsIcon}" Width="20" Height="20" />
                                     <TextBlock Text="{Binding TotalResetCreditsText}" Classes="heading" />
                                 </StackPanel>
-                                <TextBlock Classes="meta" Text="Reset credits" />
+                                <TextBlock Classes="meta" Text="Total reset credits" />
                             </StackPanel>
                         </Grid>
                     </Panel>

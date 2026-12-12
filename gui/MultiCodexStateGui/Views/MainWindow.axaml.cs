@@ -18,6 +18,15 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Fit the initial window inside the usable desktop, including on scaled displays.
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen != null)
+        {
+            var area = screen.WorkingArea.Size.ToSize(screen.Scaling);
+            Width = Math.Clamp(area.Width - 32, MinWidth, Width);
+            Height = Math.Clamp(area.Height - 48, MinHeight, Height);
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             ExtendClientAreaToDecorationsHint = true;
