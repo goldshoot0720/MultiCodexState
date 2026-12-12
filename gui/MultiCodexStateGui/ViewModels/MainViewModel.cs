@@ -1,9 +1,7 @@
-using System.Collections.ObjectModel;
 using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using MultiCodexStateGui.Models;
 using MultiCodexStateGui.Services;
 
 namespace MultiCodexStateGui.ViewModels;
@@ -13,22 +11,31 @@ public partial class MainViewModel : ViewModelBase
     private readonly CliService _cli;
     private CancellationTokenSource? _toastCts;
 
-    public ObservableCollection<AccountViewModel> Accounts { get; } = new();
-    public ObservableCollection<AccountViewModel> FilteredAccounts { get; } = new();
+    public IReadOnlyList<AccountViewModel> Accounts { get; private set; } = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<AccountViewModel> _filteredAccounts = [];
 
     public event EventHandler<string>? CopyRequested;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowLoadingState))]
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _statusText = "Initializing...";
+    private string _statusText = "Initializing…";
 
     [ObservableProperty]
     private bool _hasStatusError;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowLoadingState))]
     private bool _isEmpty = true;
+
+    public bool ShowEmptyState => IsEmpty && !IsBusy;
+    public bool ShowLoadingState => IsEmpty && IsBusy;
 
     [ObservableProperty]
     private bool _isFilterEmpty;
@@ -46,9 +53,7 @@ public partial class MainViewModel : ViewModelBase
     private string _filterMode = "all";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSortDefault))]
-    [NotifyPropertyChangedFor(nameof(IsSortRemaining))]
-    [NotifyPropertyChangedFor(nameof(IsSortName))]
+    [NotifyPropertyChangedFor(nameof(SortLabel))]
     private string _sortMode = "default";
 
     public bool IsFilterAll => FilterMode == "all";
@@ -56,9 +61,12 @@ public partial class MainViewModel : ViewModelBase
     public bool IsFilterHealthy => FilterMode == "healthy";
     public bool IsFilterAlerts => FilterMode == "alerts";
 
-    public bool IsSortDefault => SortMode == "default";
-    public bool IsSortRemaining => SortMode == "remaining";
-    public bool IsSortName => SortMode == "name";
+    public string SortLabel => SortMode switch
+    {
+        "remaining" => "Quota",
+        "name" => "Name",
+        _ => "Default"
+    };
 
     [ObservableProperty]
     private int _totalCount;
@@ -70,7 +78,10 @@ public partial class MainViewModel : ViewModelBase
     private int _alertCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveAccount))]
     private AccountViewModel? _activeAccount;
+
+    public bool HasActiveAccount => ActiveAccount != null;
 
     [ObservableProperty]
     private string _quotaPlaceholder = "No active session";
@@ -104,7 +115,6 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _codexBinaryPath = "\u2014";
 
-    // Design-time constructor
     public MainViewModel() : this(new CliService()) { }
 
     public MainViewModel(CliService cli)
@@ -113,11 +123,7 @@ public partial class MainViewModel : ViewModelBase
         _cli.InteractiveCommandCompleted += OnInteractiveCommandCompleted;
 
         // Auto-load once the window has rendered.
-        Dispatcher.UIThread.Post(async () =>
-        {
-            await Task.Delay(50);
-            await RefreshAsync();
-        }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(async () => await RefreshAsync());
     }
 
     partial void OnSearchQueryChanged(string value) => ApplyFilterAndSort();
@@ -174,7 +180,6 @@ public partial class MainViewModel : ViewModelBase
         if (account == null || string.IsNullOrWhiteSpace(account.Email)) return;
         CopyRequested?.Invoke(this, account.Email);
         ShowToast($"Copied {account.Email}");
-
     }
 
     [RelayCommand]
@@ -249,17 +254,21 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task ReloadArchiveListAsync()
+    private async Task ReloadArchiveListAsync(bool loadUsage = false)
     {
         var infos = await _cli.GetAccountsAsync();
         var previous = Accounts.ToLookup(a => a.ArchiveFileName ?? a.Name);
-        Accounts.Clear();
-        foreach (var info in infos)
+        Accounts = infos.Select(info =>
         {
-            var account = previous[info.ArchiveFileName ?? info.Name].FirstOrDefault() ?? new AccountViewModel();
+            var existing = previous[info.ArchiveFileName ?? info.Name].FirstOrDefault();
+            // Import and delete reload only the archive list. Keep readings on unchanged rows.
+            var account = loadUsage || existing == null
+                ? new AccountViewModel { IsExpanded = existing?.IsExpanded ?? false }
+                : existing;
             account.ApplyAccount(info);
-            Accounts.Add(account);
-        }
+            account.IsLoading = loadUsage;
+            return account;
+        }).ToArray();
         IsEmpty = Accounts.Count == 0;
         UpdateTelemetry();
         ApplyFilterAndSort();
@@ -271,33 +280,20 @@ public partial class MainViewModel : ViewModelBase
         if (IsBusy) return;
         IsBusy = true;
         HasStatusError = false;
-        StatusText = "Loading accounts...";
+        StatusText = "Loading accounts…";
 
         try
         {
-            var accounts = await _cli.GetAccountsAsync();
-
-            Accounts.Clear();
-            foreach (var info in accounts)
-            {
-                var vm = new AccountViewModel();
-                vm.ApplyAccount(info);
-                vm.IsLoading = true;
-                Accounts.Add(vm);
-            }
-
-            IsEmpty = Accounts.Count == 0;
-            UpdateTelemetry();
-            ApplyFilterAndSort();
+            await ReloadArchiveListAsync(loadUsage: true);
 
             if (IsEmpty)
             {
-                StatusText = "No accounts yet - click Login to add one.";
+                StatusText = "No archived accounts";
                 LastRefreshedText = $"Synced {DateTime.Now:HH:mm:ss}";
                 return;
             }
 
-            StatusText = $"Loaded {Accounts.Count} accounts - fetching live quota...";
+            StatusText = "Fetching account usage…";
 
             // One CLI call for all accounts; awaits without blocking the UI thread.
             string? usageError = null;
@@ -326,26 +322,13 @@ public partial class MainViewModel : ViewModelBase
             }
 
             UpdateTelemetry();
-            if (FilterMode == "alerts" || SortMode == "remaining")
+            if (IsFilterAlerts || SortMode == "remaining" || !string.IsNullOrWhiteSpace(SearchQuery))
                 ApplyFilterAndSort();
 
             LastRefreshedText = $"Synced {DateTime.Now:HH:mm:ss}";
 
-            var active = Accounts.FirstOrDefault(a => a.IsActive);
-            var ready = active != null
-                ? $"Ready - {Accounts.Count} accounts - Active: {active.Name}"
-                : $"Ready - {Accounts.Count} accounts";
-
-            if (usageError != null)
-            {
-                StatusText = $"{ready} - usage unavailable: {usageError}";
-                HasStatusError = true;
-            }
-            else
-            {
-                StatusText = ready;
-                HasStatusError = false;
-            }
+            StatusText = usageError == null ? "Ready" : $"Usage unavailable · {usageError}";
+            HasStatusError = usageError != null;
         }
         catch (Exception ex)
         {
@@ -398,7 +381,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task SwitchAsync(AccountViewModel? account)
     {
-        if (account?.Name == null || account.IsActive) return;
+        if (IsBusy || account?.Name == null || account.IsActive) return;
 
         IsBusy = true;
         HasStatusError = false;
@@ -407,7 +390,7 @@ public partial class MainViewModel : ViewModelBase
         {
             await _cli.SwitchAsync(account.Name);
             StatusText = $"Switched to {account.Name}.";
-            ShowToast($"Active node switched to {account.Name}");
+            ShowToast($"Switched to {account.Name}");
         }
         catch (Exception ex)
         {
@@ -469,9 +452,10 @@ public partial class MainViewModel : ViewModelBase
         ActiveAccount = Accounts.FirstOrDefault(a => a.IsActive);
         QuotaPlaceholder = ActiveAccount switch
         {
-            null => "No active session",
-            { IsLoading: true } => "Fetching quota…",
-            _ => "No window data"
+            null => "Switch to an archived account to see usage.",
+            { IsLoading: true } => "Fetching usage…",
+            { NoCapReported: true } => "No usage cap reported",
+            _ => "Usage unavailable"
         };
 
         var creditAccounts = Accounts.Where(a => a.ResetCredits.HasValue).ToList();
@@ -519,9 +503,9 @@ public partial class MainViewModel : ViewModelBase
             _ => query,
         };
 
-        FilteredAccounts.Clear();
-        foreach (var item in query)
-            FilteredAccounts.Add(item);
+        var filtered = query.ToArray();
+        if (!FilteredAccounts.SequenceEqual(filtered))
+            FilteredAccounts = filtered;
 
         IsFilterEmpty = Accounts.Count > 0 && FilteredAccounts.Count == 0;
     }

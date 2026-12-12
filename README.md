@@ -453,6 +453,8 @@ A cross-platform desktop front-end lives in `gui/`. It shells out to the CLI
 (`list --json` / `usage --json`) rather than re-implementing token handling, so
 there is exactly one source of truth for auth and quota logic.
 
+![Desktop dashboard showing usage and reset times for sample accounts](gui/desktop-preview.png)
+
 ### Run it
 
 On Apple Silicon Macs the release ships a zipped `MultiCodexState.app`. Install
@@ -484,17 +486,20 @@ cd gui/MultiCodexStateGui
 dotnet build -c Release
 ```
 
-### What it does
+### Using the dashboard
 
-- The overview shows the active local account, archive count, every quota window reported for that account (including weekly usage), and reset credits. Search, filter or sort the account list. Change the single accent under **More → Accent color**.
-- Lists every archived account with its plan, token status and live quota.
-- Draws one bar per rate-limit window, all on a single row. The card is
-  deliberately **plan-agnostic**: plus/pro accounts show a `5h` and a `weekly`
-  bar side by side, a free account shows the single `monthly` bar it actually
-  reports at full width, and a plan that reports no windows at all renders at
-  0% with a note rather than looking broken. Nothing assumes a fixed window
-  count. Reset credits and the "rate limit reached" flag share the line below.
-- **Switch** activates an archived account. **Sign in** starts Codex login. **More** contains sign-out and update actions. **Paths** shows the credential, archive and executable paths used by the CLI.
+- The banner shows the active account and one ring per reported usage window. **Reset credits** totals the available resets across all archived accounts.
+- Compare usage by row. A monthly plan uses one full-width bar. Plans with 5-hour and weekly limits show both bars side by side. Accounts with no reported cap show a note. Expand a row to see remaining percentages, exact local reset times, credits and any reported model usage.
+- Press **⌘F** on macOS or **Ctrl+F** on Windows and Linux to search by archive name, display name, email or plan. **Esc** clears the focused search field or closes **Paths**. **Alerts** includes token warnings, quota errors and reached limits.
+- Choose **Remaining quota** in the sort menu to keep the active account first and rank the others by their lowest remaining percentage across windows.
+- **Switch** activates an archive. **Sign in** starts Codex login. The **…** menu contains sign-out, import, export, archive deletion, updates and accent colors. **Paths** shows the local paths used by the CLI.
+- Countdown labels update locally every minute. Use **Refresh** for new usage readings and account status.
+
+Run the desktop smoke checks with simulated accounts from the repository root. They use Avalonia's headless renderer and a test CLI.
+
+```bash
+dotnet run --project gui/DashboardSmoke -c Release
+```
 
 ### Machine-readable output
 

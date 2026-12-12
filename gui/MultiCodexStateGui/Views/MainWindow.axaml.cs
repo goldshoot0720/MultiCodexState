@@ -1,9 +1,10 @@
-using System;
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MultiCodexStateGui.ViewModels;
 
@@ -24,16 +25,63 @@ public partial class MainWindow : Window
         }
 
         DataContextChanged += OnDataContextChanged;
+        SizeChanged += (_, e) => Classes.Set("compact", e.NewSize.Width < 980);
+
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        clock.Tick += (_, _) =>
+        {
+            if (DataContext is MainViewModel vm)
+                foreach (var account in vm.Accounts) account.UpdateCountdowns();
+        };
+        Opened += (_, _) => clock.Start();
+        Closed += (_, _) => clock.Stop();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || DataContext is not MainViewModel vm) return;
+
+        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (e.Key == Key.F && e.KeyModifiers == modifier && !vm.IsEmpty)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && vm.IsHudOpen)
+        {
+            vm.ToggleHudCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && SearchBox.IsFocused)
+        {
+            vm.SearchQuery = string.Empty;
+            e.Handled = true;
+        }
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if (_subscribedVm != null)
+        {
             _subscribedVm.CopyRequested -= OnCopyRequested;
+            _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+        }
 
         _subscribedVm = DataContext as MainViewModel;
         if (_subscribedVm != null)
+        {
             _subscribedVm.CopyRequested += OnCopyRequested;
+            _subscribedVm.PropertyChanged += OnViewModelPropertyChanged;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.SearchQuery) or nameof(MainViewModel.FilterMode)
+            or nameof(MainViewModel.SortMode))
+            ArchiveScroll.ScrollToHome();
     }
 
     private async void OnCopyRequested(object? sender, string text)

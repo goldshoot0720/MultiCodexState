@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MultiCodexStateGui.Models;
 
@@ -16,16 +16,23 @@ public partial class AccountViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDisplayName))]
+    [NotifyPropertyChangedFor(nameof(AvatarText))]
+    [NotifyPropertyChangedFor(nameof(AvatarTone))]
+    [NotifyPropertyChangedFor(nameof(ArchiveLabel))]
     private string? _name;
 
     public string? ArchiveFileName { get; private set; }
+    public string? ArchiveLabel => ArchiveFileName ?? Name;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEmail))]
+    [NotifyPropertyChangedFor(nameof(HasDisplayName))]
+    [NotifyPropertyChangedFor(nameof(AvatarText))]
     private string? _email;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDisplayName))]
+    [NotifyPropertyChangedFor(nameof(AvatarText))]
     private string? _displayName;
 
     [ObservableProperty]
@@ -50,25 +57,34 @@ public partial class AccountViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasExpiry))]
     private long? _expiresAt;
 
+    [ObservableProperty]
+    private bool _isExpanded;
+
+    public string AvatarText
+    {
+        get
+        {
+            var source = (HasDisplayName ? DisplayName : Name)?.Trim();
+            if (string.IsNullOrEmpty(source)) return "?";
+            var parts = source.Split([' ', '.', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
+            var initials = parts.Length < 2 ? StringInfo.GetNextTextElement(source) :
+                StringInfo.GetNextTextElement(parts[0]) + StringInfo.GetNextTextElement(parts[^1]);
+            return initials.ToUpperInvariant();
+        }
+    }
+
+    // Keep the same tint across refreshes, searches and changes in sort order.
+    public string AvatarTone => (Name ?? "").Aggregate(0, (n, c) => (n * 31 + c) % 5).ToString(CultureInfo.InvariantCulture);
+
     // ── Rate-limit windows ──────────────────────────────────────────
-
-    /// <summary>
-    /// One entry per window the payload reported, laid out side by side on a
-    /// single row. Empty on the free plan when the payload reports nothing,
-    /// two on plus/pro — the card does not care which, it just renders the
-    /// collection and lets the panel derive the column count.
-    /// </summary>
-    public ObservableCollection<WindowViewModel> Windows { get; } = new();
-
-    public ObservableCollection<ModelUsageChip> ModelUsageItems { get; } = new();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWindows))]
-    private int _windowCount;
+    private IReadOnlyList<WindowViewModel> _windows = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasModelUsage))]
-    private int _modelUsageCount;
+    private IReadOnlyList<ModelUsageChip> _modelUsageItems = [];
 
     // ── Plan-level state ────────────────────────────────────────────
 
@@ -97,15 +113,21 @@ public partial class AccountViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     [NotifyPropertyChangedFor(nameof(IsWarningOrExpired))]
+    [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
     private string? _error;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
     private bool _isLoading;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
     private bool _hasUsage;
 
-    public string StatusDisplay => Status ?? "unknown";
+    public bool QuotaUnavailable => !IsLoading && !HasUsage && !HasError;
+
+    public string StatusDisplay => string.IsNullOrWhiteSpace(Status) ? "Unknown" :
+        char.ToUpperInvariant(Status[0]) + Status[1..];
 
     public bool IsHealthy => string.Equals(Status, "valid", StringComparison.OrdinalIgnoreCase);
 
@@ -120,6 +142,7 @@ public partial class AccountViewModel : ObservableObject
 
     public bool HasDisplayName =>
         !string.IsNullOrWhiteSpace(DisplayName) &&
+        !string.Equals(DisplayName.Trim(), Email?.Trim(), StringComparison.OrdinalIgnoreCase) &&
         !string.Equals(DisplayName.Trim(), Name?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public bool HasPlan => !string.IsNullOrWhiteSpace(Plan);
@@ -129,8 +152,7 @@ public partial class AccountViewModel : ObservableObject
     public bool HasExpiry => ExpiresAt != null;
 
     /// <summary>
-    /// "in 5h 41m" / "expired 3m ago" — worded exactly like
-    /// <c>humanExpiry()</c> in src/accounts.js so the CLI and the GUI agree.
+    /// Compact token expiry for the status column.
     /// </summary>
     public string ExpiryText
     {
@@ -141,27 +163,32 @@ public partial class AccountViewModel : ObservableObject
             if (secs < 0)
             {
                 var m = (int)Math.Round(-secs / 60.0);
-                return m < 60 ? $"expired {m}m ago" : $"expired {m / 60}h ago";
+                return m < 60 ? $"Expired {m}m ago" : $"Expired {m / 60}h ago";
             }
             var h = secs / 3600;
             var mm = (secs % 3600) / 60;
-            if (h >= 24) return $"in {h / 24}d {h % 24}h";
-            if (h > 0) return $"in {h}h {mm}m";
-            return $"in {mm}m";
+            if (h >= 24) return $"Expires in {h / 24}d {h % 24}h";
+            if (h > 0) return $"Expires in {h}h {mm}m";
+            return $"Expires in {mm}m";
         }
     }
 
-    public bool HasWindows => WindowCount > 0;
+    public void UpdateCountdowns()
+    {
+        if (HasExpiry) OnPropertyChanged(nameof(ExpiryText));
+        foreach (var window in Windows) window.UpdateCountdown();
+    }
 
-    public bool HasModelUsage => ModelUsageCount > 0;
+    public bool HasWindows => Windows.Count > 0;
+
+    public bool HasModelUsage => ModelUsageItems.Count > 0;
 
     public bool HasLimitReached => LimitReached == true;
 
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
 
     /// <summary>
-    /// "unlimited credits · balance 12 · 2 reset credit(s)" — mirrors
-    /// <c>creditsText()</c> in src/cli.js.
+    /// Includes reset credits even when the balance is absent.
     /// </summary>
     public string CreditsText
     {
@@ -171,7 +198,7 @@ public partial class AccountViewModel : ObservableObject
             if (Credits?.Unlimited == true) bits.Add("unlimited credits");
             else if (Credits?.HasCredits == true) bits.Add("credits available");
             if (Credits?.Balance != null) bits.Add($"balance {Credits.Balance.Value:0.##}");
-            if (ResetCredits != null) bits.Add($"{ResetCredits.Value:0.##} reset credit(s)");
+            if (ResetCredits != null) bits.Add($"{ResetCredits.Value:0.##} reset {(ResetCredits == 1 ? "credit" : "credits")}");
             return string.Join(" \u00B7 ", bits);
         }
     }
@@ -193,17 +220,7 @@ public partial class AccountViewModel : ObservableObject
     /// <summary>
     /// Lowest remaining percentage across reported windows, used when sorting by remaining capacity.
     /// </summary>
-    public double BestRemainingPercent
-    {
-        get
-        {
-            var values = Windows
-                .Where(w => w.RemainingPercent.HasValue)
-                .Select(w => w.RemainingPercent!.Value)
-                .ToList();
-            return values.Count > 0 ? values.Min() : -1;
-        }
-    }
+    public double BestRemainingPercent => Windows.Min(w => w.RemainingPercent) ?? -1;
 
     // ── Update from CLI JSON models ─────────────────────────────────
 
@@ -211,6 +228,7 @@ public partial class AccountViewModel : ObservableObject
     {
         Name = info.Name;
         ArchiveFileName = info.ArchiveFileName;
+        OnPropertyChanged(nameof(ArchiveLabel));
         Email = info.Email;
         DisplayName = info.DisplayName;
         Plan = info.Plan;
@@ -225,38 +243,19 @@ public partial class AccountViewModel : ObservableObject
 
     public void ApplyUsage(UsageInfo info)
     {
-        if (!info.Ok)
-        {
-            Error = info.Error ?? "unknown error";
-            HasUsage = false;
-            Windows.Clear();
-            WindowCount = 0;
-            ModelUsageItems.Clear();
-            ModelUsageCount = 0;
-            return;
-        }
+        HasUsage = info.Ok;
+        Error = info.Ok ? null : info.Error ?? "Quota unavailable";
+        if (info.Ok) Plan = info.PlanType ?? Plan;
+        LimitReached = info.Ok ? info.LimitReached : null;
+        NoCapReported = info.Ok && (info.NoCapReported || info.Windows is not { Count: > 0 });
+        Credits = info.Ok ? info.Credits : null;
+        ResetCredits = info.Ok ? info.ResetCredits : null;
 
-        Error = null;
-        HasUsage = true;
-        Plan = info.PlanType ?? Plan;
-        LimitReached = info.LimitReached;
-        NoCapReported = info.NoCapReported;
-        Credits = info.Credits;
-        ResetCredits = info.ResetCredits;
-
-        Windows.Clear();
-        foreach (var w in info.Windows ?? new List<UsageWindowInfo>())
-            Windows.Add(new WindowViewModel(w, info.NoCapReported));
-        WindowCount = Windows.Count;
-
-        ModelUsageItems.Clear();
-        if (info.ModelUsage != null)
-        {
-            foreach (var (model, pct) in info.ModelUsage)
-            {
-                ModelUsageItems.Add(new ModelUsageChip(model, $"{pct:0.#}%"));
-            }
-        }
-        ModelUsageCount = ModelUsageItems.Count;
+        Windows = info.Ok && info.Windows != null
+            ? info.Windows.Select(w => new WindowViewModel(w, info.NoCapReported)).ToArray()
+            : [];
+        ModelUsageItems = info.Ok && info.ModelUsage != null
+            ? info.ModelUsage.Select(pair => new ModelUsageChip(pair.Key, $"{pair.Value:0.#}%")).ToArray()
+            : [];
     }
 }

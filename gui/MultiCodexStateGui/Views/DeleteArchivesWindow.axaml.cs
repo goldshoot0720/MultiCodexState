@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 
 namespace MultiCodexStateGui.Views;
 
@@ -13,7 +14,12 @@ public partial class DeleteArchivesWindow : Window
     {
         foreach (var file in files)
         {
-            var choice = new CheckBox { Content = file };
+            // A plain string is parsed as an access key and hides the first underscore.
+            var choice = new CheckBox
+            {
+                Content = new TextBlock { Text = file, TextWrapping = TextWrapping.Wrap },
+                MinHeight = 38
+            };
             choice.IsCheckedChanged += (_, _) =>
             {
                 if (choice.IsChecked == true) _selected.Add(file);

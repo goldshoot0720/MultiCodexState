@@ -1,104 +1,59 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using MultiCodexStateGui.Models;
 
 namespace MultiCodexStateGui.ViewModels;
 
-/// <summary>
-/// One rate-limit window cell (a "5h", a "weekly", a "monthly", …).
-///
-/// Immutable after construction: the list is rebuilt wholesale on every
-/// refresh, so there is no point carrying change notification here.
-///
-/// This is the piece that makes the GUI plan-agnostic. Codex ships a 5h + 7d
-/// pair on paid plans but a single 30-day window on free, so the card renders
-/// however many cells the payload actually produced — side by side on one row,
-/// never two hard-coded bars.
-/// </summary>
-public class WindowViewModel
+/// <summary>A quota window shared by the active account summary and archive rows.</summary>
+public sealed class WindowViewModel : ObservableObject
 {
     public WindowViewModel(UsageWindowInfo info, bool noCapReported)
     {
-        Label = string.IsNullOrWhiteSpace(info.Label) ? "window" : info.Label!;
-        UsedPercent = info.UsedPercent;
+        Label = string.IsNullOrWhiteSpace(info.Label) ? "Window" :
+            char.ToUpperInvariant(info.Label[0]) + info.Label[1..];
+        UsedPercent = info.UsedPercent ?? (noCapReported ? 0 : null);
         RemainingPercent = info.RemainingPercent;
-        ResetAt = info.ResetAt;
-        NoCap = noCapReported;
+        if (info.ResetAt is long ms)
+            _resetTime = DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime();
     }
+
+    private readonly DateTimeOffset? _resetTime;
 
     public string Label { get; }
-
     public double? UsedPercent { get; }
-
     public double? RemainingPercent { get; }
-
-    /// <summary>Epoch milliseconds, or null when the payload gave no reset time.</summary>
-    public long? ResetAt { get; }
-
-    private bool NoCap { get; }
-
-    /// <summary>
-    /// A plan with no reported allowance renders "0.0%" (like the Codex CLI),
-    /// never a blank dash, so the bar never looks broken. A genuinely missing
-    /// reading on a plan that *does* report windows stays "—".
-    /// </summary>
-    public string PercentText
-    {
-        get
-        {
-            if (UsedPercent.HasValue) return $"{UsedPercent.Value:F1}%";
-            return NoCap ? "0.0%" : "\u2014";
-        }
-    }
-
-    public double PercentValue => UsedPercent ?? 0;
-
+    public string PercentText => UsedPercent is double used ? $"{used:0.#}%" : "—";
+    public double PercentValue => Math.Clamp(UsedPercent ?? 0, 0, 100);
+    public double SweepAngle => PercentValue * 3.6;
     public bool IsElevated => UsedPercent is >= 70 and < 90;
-
     public bool IsCritical => UsedPercent >= 90;
-
-    public string RemainingText =>
-        RemainingPercent.HasValue ? $"{RemainingPercent.Value:F1}% remaining" : string.Empty;
-
+    public string RemainingText => RemainingPercent is double left ? $"{left:0.#}% remaining" : "";
     public bool HasRemaining => RemainingPercent.HasValue;
+    public bool HasReset => _resetTime.HasValue;
+    public bool IsResetDue => _resetTime <= DateTimeOffset.Now;
 
-    /// <summary>
-    /// "Resets: October 18, 21:37, 2026 (in 6d 3h)" — the same string the CLI
-    /// prints, built from epoch milliseconds (what the CLI normalises every
-    /// representation into). The year is always included: a weekly window can
-    /// roll over into next month, and "Nov 30" alone is ambiguous once it does.
-    /// </summary>
-    public string ResetText
+    public string ResetCountdown
     {
         get
         {
-            if (ResetAt == null) return string.Empty;
-
-            var local = DateTimeOffset.FromUnixTimeMilliseconds(ResetAt.Value).ToLocalTime();
-            // InvariantCulture: the month must read "October" on every machine,
-            // matching MONTH_NAMES in src/usage.js, not the OS locale.
-            var when = $"{local.ToString("MMMM d, HH:mm", CultureInfo.InvariantCulture)}, {local.Year}";
-
-            var remaining = local - DateTimeOffset.Now;
-            if (remaining <= TimeSpan.Zero) return $"Resets: {when} (imminent)";
-
-            // Same shape as formatCountdown() in src/usage.js: the largest unit
-            // plus the next one down, floored so the two never disagree.
-            var days = (int)remaining.TotalDays;
-            var countdown = days > 0
-                ? $"{days}d {remaining.Hours}h"
-                : remaining.Hours > 0
-                    ? $"{remaining.Hours}h {remaining.Minutes}m"
-                    : $"{remaining.Minutes}m";
-
-            return $"Resets: {when} (in {countdown})";
+            if (_resetTime is not { } reset) return "";
+            var left = reset - DateTimeOffset.Now;
+            if (left <= TimeSpan.Zero) return "Reset due";
+            if (left.Days > 0) return $"Resets in {left.Days}d {left.Hours}h";
+            if (left.Hours > 0) return $"Resets in {left.Hours}h {left.Minutes}m";
+            return left.Minutes > 0 ? $"Resets in {left.Minutes}m" : "Resets in <1m";
         }
     }
 
-    public bool HasReset => ResetAt != null;
+    // Always include the year in the exact date, even across a year boundary.
+    public string ResetText => _resetTime is { } reset
+        ? reset.ToString("'Resets' MMMM d, yyyy 'at' HH:mm", CultureInfo.InvariantCulture)
+        : "";
 
-    private long? MillisecondsUntilReset => ResetAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-    public bool IsResetSoon => MillisecondsUntilReset is > 0 and <= 86_400_000;
-
-    public bool IsResetDue => MillisecondsUntilReset is <= 0;
+    public void UpdateCountdown()
+    {
+        if (!HasReset) return;
+        OnPropertyChanged(nameof(ResetCountdown));
+        OnPropertyChanged(nameof(IsResetDue));
+    }
 }

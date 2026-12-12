@@ -1,0 +1,157 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="using:MultiCodexStateGui.ViewModels">
+    <ItemsPanelTemplate x:Key="WindowColumns">
+        <UniformGrid Rows="1" ColumnSpacing="20" />
+    </ItemsPanelTemplate>
+
+    <DataTemplate x:Key="EmailLine" DataType="vm:AccountViewModel">
+        <DockPanel HorizontalAlignment="Left" IsVisible="{Binding HasEmail}">
+            <Button DockPanel.Dock="Right" Classes="quiet copy" Margin="4,0,0,0"
+                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CopyEmailCommand}"
+                    CommandParameter="{Binding}">
+                <Path Classes="icon" Data="{StaticResource CopyIcon}" Width="12" Height="12" StrokeThickness="1.3" />
+            </Button>
+            <TextBlock Text="{Binding Email}" ToolTip.Tip="{Binding Email}" Classes="meta email"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ActiveWindow" DataType="vm:WindowViewModel">
+        <Grid Classes="gaugeCell" ColumnDefinitions="Auto,*" HorizontalAlignment="Center" VerticalAlignment="Center"
+              ToolTip.Tip="{Binding RemainingText}" ToolTip.IsEnabled="{Binding HasRemaining}">
+            <Viewbox Classes="gauge">
+                <Panel Width="80" Height="80">
+                    <Ellipse Stroke="#35FFFFFF" StrokeThickness="6" />
+                    <Arc Classes="meter" Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
+                         StartAngle="-90" SweepAngle="{Binding SweepAngle}" StrokeThickness="6" StrokeLineCap="Round" />
+                    <TextBlock Text="{Binding PercentText}" FontSize="17" FontWeight="SemiBold"
+                               VerticalAlignment="Center" HorizontalAlignment="Center" />
+                </Panel>
+            </Viewbox>
+            <Viewbox Grid.Column="1" StretchDirection="DownOnly">
+                <StackPanel Spacing="5">
+                    <TextBlock FontWeight="SemiBold"><Run Text="{Binding Label}" /><Run Text=" usage" /></TextBlock>
+                    <TextBlock Classes="meta" Text="{Binding ResetCountdown}" IsVisible="{Binding HasReset}" ToolTip.Tip="{Binding ResetText}" />
+                </StackPanel>
+            </Viewbox>
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="UsageBar" DataType="vm:WindowViewModel">
+        <StackPanel Spacing="6" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="meta" TextTrimming="CharacterEllipsis"><Run Text="{Binding Label}"/><Run Text=" usage"/></TextBlock>
+                <TextBlock Grid.Column="1" Classes="label" Text="{Binding PercentText}"
+                           Classes.warning="{Binding IsElevated}" Classes.error="{Binding IsCritical}" />
+            </Grid>
+            <ProgressBar MinWidth="0" Value="{Binding PercentValue}" Maximum="100" AutomationProperties.Name="{Binding Label}"
+                         Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
+                         ToolTip.Tip="{Binding RemainingText}" ToolTip.IsEnabled="{Binding HasRemaining}" />
+            <TextBlock Classes="meta" Classes.warning="{Binding IsResetDue}" Text="{Binding ResetCountdown}"
+                       ToolTip.Tip="{Binding ResetText}" IsVisible="{Binding HasReset}" TextWrapping="Wrap" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="AccountRow" DataType="vm:AccountViewModel">
+        <Border Classes="account" Classes.active="{Binding IsActive}">
+            <Grid RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+                <Grid Classes="columns" ColumnDefinitions="1.04*,Auto,1.52*,Auto">
+                    <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                        <Border Classes="avatar" Tag="{Binding AvatarTone}">
+                            <TextBlock Text="{Binding AvatarText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FontWeight="SemiBold" FontSize="14" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <DockPanel HorizontalAlignment="Left">
+                                <Border DockPanel.Dock="Right" Background="{StaticResource RaisedBrush}"
+                                        CornerRadius="5" Padding="6,2" Margin="7,0,0,0" IsVisible="{Binding HasPlan}">
+                                    <TextBlock Text="{Binding PlanDisplay}" FontWeight="SemiBold" FontSize="10"
+                                               Foreground="{StaticResource MutedBrush}" MaxWidth="74" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding PlanDisplay}" />
+                                </Border>
+                                <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Name}" FontSize="15"
+                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EmailLine}" IsVisible="{Binding HasEmail}" />
+                            <TextBlock Classes="meta" Text="{Binding DisplayName}" IsVisible="{Binding !HasEmail}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Column="1" Classes="status" VerticalAlignment="Center" Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Ellipse Width="7" Height="7" Classes="token" Classes.healthy="{Binding IsHealthy}"
+                                     Classes.warning="{Binding IsTokenWarning}" />
+                            <TextBlock Text="{Binding StatusDisplay}" Classes="label" Classes.warning="{Binding IsTokenWarning}" />
+                        </StackPanel>
+                        <TextBlock Classes="meta" Text="{Binding ExpiryText}" IsVisible="{Binding HasExpiry}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="5">
+                        <TextBlock Classes="meta" Text="Fetching usage…" IsVisible="{Binding IsLoading}" />
+                        <ItemsControl ItemsSource="{Binding Windows}" IsVisible="{Binding HasWindows}"
+                                      ItemsPanel="{StaticResource WindowColumns}" ItemTemplate="{StaticResource UsageBar}" />
+                        <TextBlock Classes="meta" Text="{Binding UsageNote}" IsVisible="{Binding HasUsageNote}" />
+                        <TextBlock Classes="meta" Text="Usage unavailable" IsVisible="{Binding QuotaUnavailable}" />
+                        <TextBlock Classes="error" Text="Rate limit reached" FontSize="12" IsVisible="{Binding HasLimitReached}" />
+                        <TextBlock Classes="error" Text="{Binding Error}" FontSize="12" IsVisible="{Binding HasError}" TextWrapping="Wrap"
+                                   TextTrimming="CharacterEllipsis" MaxLines="2" ToolTip.Tip="{Binding Error}" />
+                    </StackPanel>
+                    <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" ColumnSpacing="6">
+                        <Panel Classes="action">
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center"
+                                        VerticalAlignment="Center" IsVisible="{Binding IsActive}">
+                                <Path Classes="icon" Data="{StaticResource CheckIcon}" Stroke="{StaticResource HealthyBrush}" StrokeThickness="2" />
+                                <TextBlock Text="Active" Classes="label" Foreground="{StaticResource HealthyBrush}" />
+                            </StackPanel>
+                            <Button Classes="switch" HorizontalAlignment="Stretch" IsVisible="{Binding !IsActive}"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SwitchCommand}"
+                                    IsEnabled="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsBusy}"
+                                    CommandParameter="{Binding}">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <Path Classes="icon switch" Data="{StaticResource SwitchIcon}" Width="13" Height="13" />
+                                    <TextBlock Text="Switch" />
+                                </StackPanel>
+                            </Button>
+                        </Panel>
+                        <ToggleButton Grid.Column="1" Classes="details" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                      ToolTip.Tip="Account details" AutomationProperties.Name="Account details">
+                            <Path Classes="icon" Data="{StaticResource DownIcon}" Width="12" Height="9" />
+                        </ToggleButton>
+                    </Grid>
+                </Grid>
+
+                <Border Grid.Row="1" Margin="0,14,0,0" IsVisible="{Binding IsExpanded}" BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                    <Grid ColumnDefinitions="*,1.25*" ColumnSpacing="20">
+                        <StackPanel Spacing="5">
+                            <TextBlock Classes="label" Text="{Binding DisplayName}" IsVisible="{Binding HasDisplayName}" TextWrapping="Wrap" />
+                            <TextBlock Classes="meta" Text="{Binding ArchiveLabel}" TextWrapping="Wrap" />
+                            <TextBlock Classes="meta" Text="{Binding CreditsText}" IsVisible="{Binding HasCredits}" TextWrapping="Wrap" />
+                            <TextBlock Classes="meta" Text="{Binding ApproxMessagesText}" IsVisible="{Binding HasApproxMessages}" />
+                            <ItemsControl ItemsSource="{Binding ModelUsageItems}" IsVisible="{Binding HasModelUsage}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:ModelUsageChip">
+                                        <TextBlock Classes="meta" Margin="0,0,12,0"><Run Text="{Binding Model}"/><Run Text="  "/><Run Text="{Binding PercentText}"/></TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Text="{Binding Error}" Classes="meta error" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding Windows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:WindowViewModel">
+                                        <WrapPanel>
+                                            <TextBlock Classes="label" Text="{Binding Label}" Margin="0,0,10,4" />
+                                            <TextBlock Classes="meta" Text="{Binding RemainingText}" IsVisible="{Binding HasRemaining}" Margin="0,0,12,4" />
+                                            <TextBlock Classes="meta" Text="{Binding ResetText}" IsVisible="{Binding HasReset}" Margin="0,0,0,4" />
+                                        </WrapPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>

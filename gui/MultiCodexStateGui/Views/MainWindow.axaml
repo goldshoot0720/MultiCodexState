@@ -1,28 +1,56 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:MultiCodexStateGui.ViewModels" x:Class="MultiCodexStateGui.Views.MainWindow"
         x:DataType="vm:MainViewModel" Title="MultiCodexState" Icon="/Assets/app-icon.png"
-        Width="1000" Height="800" MinWidth="740" MinHeight="500" WindowStartupLocation="CenterScreen"
-        ExtendClientAreaTitleBarHeightHint="52">
-    <Grid RowDefinitions="Auto,*,Auto">
+        Width="1100" Height="800" MinWidth="740" MinHeight="500" WindowStartupLocation="CenterScreen"
+        ExtendClientAreaTitleBarHeightHint="64">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Views/AccountTemplates.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="/Views/DashboardStyles.axaml" />
+    </Window.Styles>
+
+    <Grid RowDefinitions="64,*,Auto">
         <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
-                BorderThickness="0,0,0,1" Padding="16,10" PointerPressed="OnHeaderPointerPressed">
+                BorderThickness="0,0,0,1" Padding="22,0" PointerPressed="OnHeaderPointerPressed">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border x:Name="MacTrafficLightSpacer" Width="0" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="9">
-                    <Image Source="/Assets/app-icon.png" Width="25" Height="25" VerticalAlignment="Center" />
-                    <TextBlock Text="MultiCodexState" FontSize="15" FontWeight="SemiBold" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                    <Image Source="/Assets/app-icon.png" Width="30" Height="30" />
+                    <TextBlock Text="MultiCodexState" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="6" Orientation="Horizontal">
-                    <Button Content="Sign in" Classes="primary" Command="{Binding LoginCommand}" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" />
-                    <Button Content="More" AutomationProperties.Name="More actions">
+                <StackPanel Grid.Column="2" Spacing="10" Orientation="Horizontal">
+                    <Button Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="Refresh">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Classes="icon" Data="{StaticResource RefreshIcon}" />
+                            <TextBlock Text="Refresh" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="primary" Command="{Binding LoginCommand}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="Sign in">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Path Classes="icon" Data="{StaticResource AddIcon}" Width="13" Height="13" Stroke="White" />
+                            <TextBlock Text="Sign in" />
+                        </StackPanel>
+                    </Button>
+                    <Button Width="36" Padding="0" AutomationProperties.Name="More actions" ToolTip.Tip="More actions">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <Ellipse Width="3.5" Height="3.5" Fill="{StaticResource TextBrush}" />
+                            <Ellipse Width="3.5" Height="3.5" Fill="{StaticResource TextBrush}" />
+                            <Ellipse Width="3.5" Height="3.5" Fill="{StaticResource TextBrush}" />
+                        </StackPanel>
                         <Button.Flyout>
                             <MenuFlyout>
-                                <MenuItem Header="Sign out" Command="{Binding LogoutCommand}" />
+                                <MenuItem Header="Sign out" IsEnabled="{Binding !IsBusy}" Command="{Binding LogoutCommand}" />
+                                <Separator />
                                 <MenuItem Header="Export accounts to ZIP…" Click="OnExportZip" IsEnabled="{Binding !IsBusy}" />
                                 <MenuItem Header="Import Codex accounts…" Click="OnImportAccounts" IsEnabled="{Binding !IsBusy}" />
                                 <MenuItem Header="Delete account archives…" Click="OnDeleteArchives" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding !IsEmpty}" />
-                                <MenuItem Header="Check for updates" Command="{Binding CheckUpdateCommand}" />
+                                <Separator />
+                                <MenuItem Header="Check for updates" IsEnabled="{Binding !IsBusy}" Command="{Binding CheckUpdateCommand}" />
                                 <MenuItem Header="Install update" Command="{Binding UpdateCommand}" IsEnabled="{Binding !IsBusy}" />
                                 <MenuItem Header="Accent color">
                                     <MenuItem Header="Blue" Command="{Binding SelectThemeCommand}" CommandParameter="cyber" />
@@ -36,164 +64,173 @@
                 </StackPanel>
             </Grid>
         </Border>
+
         <Panel Grid.Row="1">
-            <ScrollViewer IsVisible="{Binding !IsEmpty}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="24,22" MaxWidth="1200" Spacing="18">
-                    <Grid ColumnDefinitions="1.35*,0.75*,2.2*,0.8*" ColumnSpacing="18">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Current account" Classes="meta" />
-                            <TextBlock Classes="heading" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding ActiveAccount.Name, FallbackValue='No active archive', TargetNullValue='No active archive'}"
-                                       ToolTip.Tip="{Binding ActiveAccount.Email}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Accounts" Classes="meta" />
-                            <TextBlock Classes="heading" Text="{Binding TotalCount}" />
-                            <TextBlock Classes="meta"><Run Text="{Binding HealthyCount}"/><Run Text=" valid" /></TextBlock>
-                        </StackPanel>
-                        <Panel Grid.Column="2">
-                            <ItemsControl ItemsSource="{Binding ActiveAccount.Windows}" IsVisible="{Binding ActiveAccount.HasWindows, FallbackValue=False}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="vm:WindowViewModel">
-                                        <StackPanel Spacing="4">
-                                            <TextBlock Classes="meta"><Run Text="{Binding Label}" /><Run Text=" usage" /></TextBlock>
-                                            <TextBlock Classes="heading" Text="{Binding PercentText}" />
-                                            <TextBlock Classes="meta" Text="{Binding RemainingText}" IsVisible="{Binding HasRemaining}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel IsVisible="{Binding !ActiveAccount.HasWindows, FallbackValue=True}" Spacing="4">
-                                <TextBlock Text="Current usage" Classes="meta" />
-                                <TextBlock Text="—" Classes="heading" />
-                                <TextBlock Classes="meta" Text="{Binding QuotaPlaceholder}" />
+            <Grid Classes="dashboard" RowDefinitions="Auto,Auto,*" IsVisible="{Binding !IsEmpty}">
+                <Border Classes="banner">
+                    <Panel>
+                        <!-- A contour along the lower edge stays behind the summary. -->
+                        <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                            <Canvas Width="1000" Height="144">
+                                <Path Stroke="#3369BBD9" StrokeThickness="1" Data="
+                                    M-5 145 C246 148 217 48 420 114 S715 158 882 90 S1038 104 1100 58
+                                    M-5 148 C246 150 225 55 420 116 S715 151 882 96 S1038 105 1100 65
+                                    M-5 151 C246 152 233 62 420 118 S715 144 882 102 S1038 106 1100 72
+                                    M-5 154 C246 154 241 69 420 120 S715 137 882 108 S1038 107 1100 79
+                                    M-5 157 C246 156 249 76 420 122 S715 130 882 114 S1038 108 1100 86
+                                    M-5 160 C246 158 257 83 420 124 S715 123 882 120 S1038 109 1100 93
+                                    M-5 163 C246 160 265 90 420 126 S715 116 882 126 S1038 110 1100 100
+                                    M-5 166 C246 162 273 97 420 128 S715 109 882 132 S1038 111 1100 107
+                                    M-5 169 C246 164 281 104 420 130 S715 102 882 138 S1038 112 1100 114
+                                    M-5 172 C246 166 289 111 420 132 S715 95 882 144 S1038 113 1100 121" />
+                            </Canvas>
+                        </Viewbox>
+                        <Grid Classes="summary" ColumnDefinitions="1*,1.75*,Auto,Auto" VerticalAlignment="Center">
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Width="8" Height="8" Fill="#5DE2B9" IsVisible="{Binding HasActiveAccount}" />
+                                    <TextBlock Text="Active account" Classes="meta" FontWeight="Medium" />
+                                </StackPanel>
+                                <DockPanel HorizontalAlignment="Left">
+                                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="7,3" Margin="9,0,0,0" Background="#24FFFFFF"
+                                            VerticalAlignment="Center" IsVisible="{Binding ActiveAccount.HasPlan, FallbackValue=False}">
+                                        <TextBlock Text="{Binding ActiveAccount.PlanDisplay}" FontSize="11" FontWeight="SemiBold" MaxWidth="76" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                    <TextBlock Text="{Binding ActiveAccount.Name, FallbackValue='None selected', TargetNullValue='None selected'}"
+                                               Classes="heading" FontSize="24" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ActiveAccount.Name}" />
+                                </DockPanel>
+                                <ContentControl Content="{Binding ActiveAccount}" ContentTemplate="{StaticResource EmailLine}"
+                                                IsVisible="{Binding ActiveAccount.HasEmail, FallbackValue=False}" />
                             </StackPanel>
-                        </Panel>
-                        <StackPanel Grid.Column="3" Spacing="4">
-                            <TextBlock Text="Reset credits" Classes="meta" />
-                            <TextBlock Classes="heading" Text="{Binding TotalResetCreditsText}" />
-                        </StackPanel>
-                    </Grid>
-                    <Border Height="1" Background="{StaticResource LineBrush}" />
-                    <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-                        <TextBlock Text="Account archive" Classes="heading" VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1" Width="215" MinHeight="30" PlaceholderText="Search accounts"
-                                 AutomationProperties.Name="Search accounts" Text="{Binding SearchQuery}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,-8,0,0">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Button Content="All" Classes="quiet" Classes.selected="{Binding IsFilterAll}" Command="{Binding SetFilterCommand}" CommandParameter="all" />
-                            <Button Content="Active" Classes="quiet" Classes.selected="{Binding IsFilterActive}" Command="{Binding SetFilterCommand}" CommandParameter="active" />
-                            <Button Content="Valid" Classes="quiet" Classes.selected="{Binding IsFilterHealthy}" Command="{Binding SetFilterCommand}" CommandParameter="healthy" />
-                            <Button Classes="quiet" Classes.selected="{Binding IsFilterAlerts}" Command="{Binding SetFilterCommand}" CommandParameter="alerts">
-                                <TextBlock><Run Text="Alerts (" /><Run Text="{Binding AlertCount}" /><Run Text=")" /></TextBlock>
-                            </Button>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="Sort" Classes="meta" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <Button Content="Default" Classes="quiet" Classes.selected="{Binding IsSortDefault}" Command="{Binding SetSortCommand}" CommandParameter="default" />
-                            <Button Content="Quota" Classes="quiet" Classes.selected="{Binding IsSortRemaining}" Command="{Binding SetSortCommand}" CommandParameter="remaining" />
-                            <Button Content="Name" Classes="quiet" Classes.selected="{Binding IsSortName}" Command="{Binding SetSortCommand}" CommandParameter="name" />
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel IsVisible="{Binding IsFilterEmpty}" HorizontalAlignment="Center" Spacing="10" Margin="0,26">
-                        <TextBlock Text="No matching accounts" />
-                        <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
+                            <Panel Grid.Column="1" VerticalAlignment="Center">
+                                <ItemsControl ItemsSource="{Binding ActiveAccount.Windows}" IsVisible="{Binding ActiveAccount.HasWindows, FallbackValue=False}"
+                                              ItemsPanel="{StaticResource WindowColumns}" ItemTemplate="{StaticResource ActiveWindow}" />
+                                <TextBlock Text="{Binding QuotaPlaceholder}" Classes="meta" FontSize="14" TextWrapping="Wrap"
+                                           IsVisible="{Binding !ActiveAccount.HasWindows, FallbackValue=True}" HorizontalAlignment="Center" />
+                            </Panel>
+                            <Border Grid.Column="2" Width="1" Height="68" Background="#35FFFFFF" />
+                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="6" ToolTip.Tip="Total available across all accounts">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                                    <Path Classes="icon" Data="{StaticResource CreditsIcon}" Width="20" Height="20" />
+                                    <TextBlock Text="{Binding TotalResetCreditsText}" Classes="heading" />
+                                </StackPanel>
+                                <TextBlock Classes="meta" Text="Reset credits" />
+                            </StackPanel>
+                        </Grid>
+                    </Panel>
+                </Border>
+
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Classes="quiet tab" Classes.selected="{Binding IsFilterAll}" Command="{Binding SetFilterCommand}" CommandParameter="all">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="All accounts" />
+                                <Border Classes="counter"><TextBlock Text="{Binding TotalCount}" /></Border>
+                            </StackPanel>
+                        </Button>
+                        <Button Content="Active" Classes="quiet tab" Classes.selected="{Binding IsFilterActive}" Command="{Binding SetFilterCommand}" CommandParameter="active" />
+                        <Button Classes="quiet tab" Classes.selected="{Binding IsFilterHealthy}" Command="{Binding SetFilterCommand}" CommandParameter="healthy">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="Valid" />
+                                <Border Classes="counter"><TextBlock Text="{Binding HealthyCount}" /></Border>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="quiet tab" Classes.selected="{Binding IsFilterAlerts}" Command="{Binding SetFilterCommand}" CommandParameter="alerts">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="Alerts" />
+                                <Border Classes="counter"><TextBlock Text="{Binding AlertCount}" /></Border>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding FilteredAccounts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="vm:AccountViewModel">
-                                <Border Classes="panel" Margin="0,0,0,10">
-                                    <StackPanel Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <StackPanel Spacing="3">
-                                                <DockPanel LastChildFill="True">
-                                                    <TextBlock DockPanel.Dock="Right" Text="Active" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
-                                                               IsVisible="{Binding IsActive}" Margin="10,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding DisplayName}" Classes="meta" IsVisible="{Binding HasDisplayName}" />
-                                                <DockPanel HorizontalAlignment="Left" IsVisible="{Binding HasEmail}">
-                                                    <Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" FontSize="11" MinHeight="20" Padding="6,0"
-                                                            ToolTip.Tip="Copy email address" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CopyEmailCommand}"
-                                                            CommandParameter="{Binding}" />
-                                                    <TextBlock Text="{Binding Email}" Classes="meta" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top">
-                                                <TextBlock Text="{Binding PlanDisplay}" Classes="meta" IsVisible="{Binding HasPlan}" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding StatusDisplay}" Classes="meta" Classes.warning="{Binding IsTokenWarning}" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding ExpiryText}" Classes="meta" IsVisible="{Binding HasExpiry}" VerticalAlignment="Center" />
-                                                <Button Content="Switch" IsVisible="{Binding !IsActive}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SwitchCommand}"
-                                                        CommandParameter="{Binding}" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <TextBlock Text="Loading quota…" Classes="meta" IsVisible="{Binding IsLoading}" />
-                                        <ItemsControl ItemsSource="{Binding Windows}" IsVisible="{Binding HasWindows}">
-                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate DataType="vm:WindowViewModel">
-                                                    <StackPanel Spacing="5" Margin="0,5,0,0">
-                                                        <Grid ColumnDefinitions="*,Auto">
-                                                            <TextBlock><Run Text="{Binding Label}" /><Run Text=" usage" /></TextBlock>
-                                                            <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontWeight="SemiBold" />
-                                                        </Grid>
-                                                        <ProgressBar Value="{Binding PercentValue}" Maximum="100" AutomationProperties.Name="{Binding Label}"
-                                                                     Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}" />
-                                                        <TextBlock Classes="meta" Text="{Binding RemainingText}" IsVisible="{Binding HasRemaining}" />
-                                                        <TextBlock Classes="meta" Classes.warning="{Binding IsResetSoon}" Classes.error="{Binding IsResetDue}"
-                                                                   Text="{Binding ResetText}" IsVisible="{Binding HasReset}" TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Classes="meta" IsVisible="{Binding HasCredits}" Text="{Binding CreditsText}" />
-                                        <TextBlock Classes="meta" IsVisible="{Binding HasApproxMessages}" Text="{Binding ApproxMessagesText}" />
-                                        <ItemsControl ItemsSource="{Binding ModelUsageItems}" IsVisible="{Binding HasModelUsage}">
-                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:ModelUsageChip">
-                                                <TextBlock Classes="meta" Margin="0,0,16,0"><Run Text="{Binding Model}" /><Run Text="  " /><Run Text="{Binding PercentText}" /></TextBlock>
-                                            </DataTemplate></ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Classes="meta" Text="{Binding UsageNote}" IsVisible="{Binding HasUsageNote}" TextWrapping="Wrap" />
-                                        <TextBlock Classes="error" Text="Rate limit reached" IsVisible="{Binding HasLimitReached}" />
-                                        <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBox Grid.Column="1" x:Name="SearchBox" Classes="search" PlaceholderText="Search accounts"
+                             AutomationProperties.Name="Search accounts" Text="{Binding SearchQuery}">
+                        <TextBox.InnerLeftContent>
+                            <Path Classes="icon" Data="{StaticResource SearchIcon}" Margin="10,0,0,0" />
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                    <Button Grid.Column="2" Height="36" Padding="11,5" AutomationProperties.Name="Sort accounts" ToolTip.Tip="Sort accounts">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Path Classes="icon" Data="{StaticResource SortIcon}" />
+                            <TextBlock Text="{Binding SortLabel}" />
+                            <Path Classes="icon" Data="{StaticResource DownIcon}" Width="10" Height="8" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Default order" Command="{Binding SetSortCommand}" CommandParameter="default" />
+                                <MenuItem Header="Remaining quota" Command="{Binding SetSortCommand}" CommandParameter="remaining" />
+                                <MenuItem Header="Account name" Command="{Binding SetSortCommand}" CommandParameter="name" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <Border Grid.Row="2" Classes="panel" IsVisible="{Binding !IsFilterEmpty}" ClipToBounds="True" VerticalAlignment="Top" BoxShadow="0 2 5 0 #06162845">
+                    <ScrollViewer x:Name="ArchiveScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding FilteredAccounts}" ItemTemplate="{StaticResource AccountRow}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+                <StackPanel Grid.Row="2" IsVisible="{Binding IsFilterEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                    <Path Classes="icon" Data="{StaticResource SearchIcon}" Width="26" Height="26" />
+                    <TextBlock Text="No matching accounts" FontWeight="SemiBold" />
+                    <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
                 </StackPanel>
-            </ScrollViewer>
-            <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
-                <TextBlock Text="No archived accounts" Classes="heading" HorizontalAlignment="Center" />
-                <TextBlock Classes="meta" Text="Sign in with Codex to add an account to this device." />
-                <Button Classes="primary" Content="Sign in with Codex" Command="{Binding LoginCommand}" HorizontalAlignment="Center" />
+            </Grid>
+            <StackPanel IsVisible="{Binding ShowLoadingState}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                <Image Source="/Assets/app-icon.png" Width="56" Height="56" />
+                <TextBlock Text="{Binding StatusText}" Classes="meta" HorizontalAlignment="Center" />
             </StackPanel>
-            <Border Classes="panel" IsVisible="{Binding IsHudOpen}" Width="480" Margin="18" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <StackPanel Spacing="8">
-                    <DockPanel><Button DockPanel.Dock="Right" Content="Close" Classes="quiet" Command="{Binding ToggleHudCommand}" /><TextBlock Text="Local paths" FontSize="17" FontWeight="SemiBold" /></DockPanel>
-                    <TextBlock Text="Loading paths…" Classes="meta" IsVisible="{Binding IsWhereLoading}" />
-                    <TextBlock Text="Live credentials" Classes="meta" />
-                    <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding AuthJsonPath}" />
-                        <TextBlock Text="{Binding AuthJsonPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
-                    <TextBlock Text="Archive directory" Classes="meta" />
-                    <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding AccountsDirPath}" />
-                        <TextBlock Text="{Binding AccountsDirPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
-                    <TextBlock Text="Codex executable" Classes="meta" />
-                    <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding CodexBinaryPath}" />
-                        <TextBlock Text="{Binding CodexBinaryPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
+            <StackPanel IsVisible="{Binding ShowEmptyState}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+                <Image Source="/Assets/app-icon.png" Width="64" Height="64" Margin="0,0,0,6" />
+                <TextBlock Text="No archived accounts" Classes="heading" HorizontalAlignment="Center" IsVisible="{Binding !HasStatusError}" />
+                <TextBlock Classes="meta" FontSize="14" Text="Sign in with Codex or import an existing account backup." IsVisible="{Binding !HasStatusError}" />
+                <TextBlock Text="{Binding StatusText}" IsVisible="{Binding HasStatusError}" Classes="error" MaxWidth="520"
+                           MaxLines="5" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" TextAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,10,0,0">
+                    <Button Content="Import accounts…" Click="OnImportAccounts" />
+                    <Button Classes="primary" Content="Sign in with Codex" Command="{Binding LoginCommand}" />
                 </StackPanel>
+            </StackPanel>
+            <Border Classes="panel" IsVisible="{Binding IsHudOpen}" Width="480" Margin="24,14" Padding="20" BoxShadow="0 8 28 0 #26132848" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                <ScrollViewer>
+                    <StackPanel Spacing="8">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding ToggleHudCommand}" AutomationProperties.Name="Close local paths">
+                                <Path Classes="icon" Data="{StaticResource CloseIcon}" Width="13" Height="13" />
+                            </Button>
+                            <TextBlock Text="Local paths" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="Loading paths…" Classes="meta" IsVisible="{Binding IsWhereLoading}" />
+                        <TextBlock Text="Live credentials" Classes="meta" />
+                        <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding AuthJsonPath}" />
+                            <TextBlock Text="{Binding AuthJsonPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
+                        <TextBlock Text="Archive directory" Classes="meta" />
+                        <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding AccountsDirPath}" />
+                            <TextBlock Text="{Binding AccountsDirPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
+                        <TextBlock Text="Codex executable" Classes="meta" />
+                        <DockPanel><Button DockPanel.Dock="Right" Content="Copy" Classes="quiet" Command="{Binding CopyTextCommand}" CommandParameter="{Binding CodexBinaryPath}" />
+                            <TextBlock Text="{Binding CodexBinaryPath}" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
+            <ProgressBar Height="2" VerticalAlignment="Top" IsVisible="{Binding IsBusy}" IsIndeterminate="{Binding IsBusy}" />
         </Panel>
-        <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,5">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
                 <TextBlock Classes="meta" Classes.error="{Binding HasStatusError}" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis"
                            IsVisible="{Binding !HasToast}" ToolTip.Tip="{Binding StatusText}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding ToastMessage}" Classes="meta" IsVisible="{Binding HasToast}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Classes="meta" Text="{Binding LastRefreshedText}" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Classes="quiet" Content="Paths" Command="{Binding ToggleHudCommand}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Path Classes="icon" Data="{StaticResource ClockIcon}" Width="13" Height="13" StrokeThickness="1.3" />
+                    <TextBlock Classes="meta" Text="{Binding LastRefreshedText}" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="quiet" Command="{Binding ToggleHudCommand}" AutomationProperties.Name="Local paths">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Path Classes="icon" Data="{StaticResource FolderIcon}" />
+                        <TextBlock Text="Paths" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
     </Grid>
