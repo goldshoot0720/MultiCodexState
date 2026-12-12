@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MultiCodexStateGui.Models;
 using MultiCodexStateGui.Services;
 
 namespace MultiCodexStateGui.ViewModels;
@@ -43,7 +44,10 @@ public partial class MainViewModel : ViewModelBase
     // ── Search, Filter & Sort ────────────────────────────────────────
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSearch))]
     private string _searchQuery = string.Empty;
+
+    public bool HasSearch => !string.IsNullOrEmpty(SearchQuery);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFilterAll))]
@@ -75,7 +79,10 @@ public partial class MainViewModel : ViewModelBase
     private int _healthyCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAlerts))]
     private int _alertCount;
+
+    public bool HasAlerts => AlertCount > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveAccount))]
@@ -130,6 +137,11 @@ public partial class MainViewModel : ViewModelBase
     partial void OnFilterModeChanged(string value) => ApplyFilterAndSort();
     partial void OnSortModeChanged(string value) => ApplyFilterAndSort();
 
+    partial void OnHasStatusErrorChanged(bool value)
+    {
+        if (value) ToastMessage = null;
+    }
+
     private async void OnInteractiveCommandCompleted(object? sender, EventArgs e)
     {
         await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -165,11 +177,13 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ClearSearch() => SearchQuery = string.Empty;
+
+    [RelayCommand]
     private void ClearFilters()
     {
-        SearchQuery = string.Empty;
+        ClearSearch();
         FilterMode = "all";
-        SortMode = "default";
     }
 
     // ── Clipboard & HUD Commands ─────────────────────────────────────
@@ -261,10 +275,14 @@ public partial class MainViewModel : ViewModelBase
         Accounts = infos.Select(info =>
         {
             var existing = previous[info.ArchiveFileName ?? info.Name].FirstOrDefault();
-            // Import and delete reload only the archive list. Keep readings on unchanged rows.
-            var account = loadUsage || existing == null
-                ? new AccountViewModel { IsExpanded = existing?.IsExpanded ?? false }
-                : existing;
+            // Don't blank the charts or lose the user's place during a slow refresh.
+            // A filename can be reused for a different login.
+            var keepReading = existing is { HasUsage: true } && (existing.HasEmail || !loadUsage) &&
+                string.Equals(existing.Email, info.Email, StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrWhiteSpace(info.Error);
+            var account = keepReading
+                ? existing!
+                : new AccountViewModel { IsExpanded = existing?.IsExpanded ?? false };
             account.ApplyAccount(info);
             account.IsLoading = loadUsage;
             return account;
@@ -307,28 +325,36 @@ public partial class MainViewModel : ViewModelBase
 
                 foreach (var vm in Accounts)
                 {
-                    vm.IsLoading = false;
-                    if (vm.Name != null && byName.TryGetValue(vm.Name, out var u))
+                    if (vm.Name != null && byName.TryGetValue(vm.Name, out var u) &&
+                        (string.IsNullOrEmpty(u.Email) || !vm.HasEmail ||
+                         string.Equals(vm.Email, u.Email, StringComparison.OrdinalIgnoreCase)))
                         vm.ApplyUsage(u);
+                    else if (!vm.HasError)
+                        vm.ApplyUsage(new UsageInfo { Error = "No matching usage reading" });
+                    vm.IsLoading = false;
                 }
             }
             catch (Exception ex)
             {
                 // Accounts loaded fine; usage fetch failed - keep the partial result
                 // and say so. Swallowing this used to leave a Ready status with no bars.
-                foreach (var vm in Accounts)
+                foreach (var vm in Accounts.Where(a => a.IsLoading))
+                {
+                    if (!vm.HasError) vm.ApplyUsage(new UsageInfo { Error = "Usage unavailable" });
                     vm.IsLoading = false;
+                }
                 usageError = ex.Message.Split('\n', 2)[0].Trim();
             }
 
             UpdateTelemetry();
-            if (IsFilterAlerts || SortMode == "remaining" || !string.IsNullOrWhiteSpace(SearchQuery))
-                ApplyFilterAndSort();
+            ApplyFilterAndSort();
 
-            LastRefreshedText = $"Synced {DateTime.Now:HH:mm:ss}";
-
-            StatusText = usageError == null ? "Ready" : $"Usage unavailable · {usageError}";
-            HasStatusError = usageError != null;
+            var loaded = Accounts.Count(a => a.HasUsage);
+            if (loaded > 0) LastRefreshedText = $"Synced {DateTime.Now:HH:mm:ss}";
+            HasStatusError = usageError != null || loaded == 0;
+            StatusText = usageError != null ? $"Usage unavailable · {usageError}"
+                : loaded == Accounts.Count ? "Ready"
+                : $"Usage loaded for {loaded} of {Accounts.Count} accounts";
         }
         catch (Exception ex)
         {
@@ -415,7 +441,7 @@ public partial class MainViewModel : ViewModelBase
             var (ok, msg) = await _cli.UpdateAsync(checkOnly: false);
             StatusText = ok ? "Update completed." : $"Update failed: {msg}";
             HasStatusError = !ok;
-            ShowToast(ok ? "MultiCodexState updated!" : "Update failed");
+            if (ok) ShowToast("MultiCodexState updated!");
         }
         catch (Exception ex)
         {
@@ -427,7 +453,7 @@ public partial class MainViewModel : ViewModelBase
             IsBusy = false;
         }
 
-        await RefreshAsync();
+        if (!HasStatusError) await RefreshAsync();
     }
 
     [RelayCommand]
@@ -438,10 +464,22 @@ public partial class MainViewModel : ViewModelBase
         var (ok, msg) = await _cli.UpdateAsync(checkOnly: true);
         StatusText = ok ? msg : $"Check failed: {msg}";
         HasStatusError = !ok;
-        ShowToast(ok ? "Update check complete" : "Update check failed");
+        if (ok) ShowToast("Update check complete");
     }
 
     // ── Internal Helpers ─────────────────────────────────────────────
+
+    public void UpdateCountdowns()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var statusChanged = false;
+        foreach (var account in Accounts)
+            statusChanged |= account.UpdateCountdowns(now);
+        if (!statusChanged) return;
+
+        UpdateTelemetry();
+        if (IsFilterHealthy || IsFilterAlerts) ApplyFilterAndSort();
+    }
 
     private void UpdateTelemetry()
     {

@@ -422,7 +422,14 @@ async function usageRows(accounts) {
 
     try {
       const u = await fetchUsage(a.auth, {
-        onTokenRefreshed: (tokens) => updateAccountTokens(a.name, tokens),
+        onTokenRefreshed: (tokens) => {
+          if (!updateAccountTokens(a.name, tokens)) return;
+          // The GUI loaded list --json before this renewal. Return only
+          // the updated public fields so it can correct that snapshot.
+          const { state, expiresAt } = tokenStatus({ tokens });
+          row.status = state;
+          row.expiresAt = expiresAt;
+        },
       });
       if (u.ok) {
         row.ok = true;

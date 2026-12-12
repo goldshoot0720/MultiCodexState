@@ -141,7 +141,7 @@ const server = http.createServer((req, res) => {
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       send(200, {
-        access_token: FRESH_ACCESS,
+        access_token: mock.newAccess ?? FRESH_ACCESS,
         refresh_token: FRESH_REFRESH,
         id_token: 'fresh.id.token',
         expires_in: 3600,
@@ -688,6 +688,29 @@ check(
 );
 eq('usage --json carries reset credits', usageAlpha?.resetCredits, 1);
 check('usage --json exposes a credits object', typeof usageAlpha?.credits === 'object');
+
+// The desktop reads the archive list before usage. If usage renews an
+// expired login it needs the new public status in the same response.
+const renewHome = path.join(sandbox, 'renew');
+const renewEnv = { CODEX_HOME: renewHome };
+const renewedExp = Math.floor(Date.now() / 1000) + 7200;
+fs.mkdirSync(path.join(renewHome, 'accounts'), { recursive: true });
+fs.writeFileSync(path.join(renewHome, 'accounts', 'renew_auth.json'),
+  JSON.stringify({ ...BETA, tokens: { ...BETA.tokens, access_token: STALE_ACCESS } }));
+mock.mode = 'refresh';
+mock.newAccess = makeJwt({ exp: renewedExp });
+const renewedUsage = await runTestCli(['usage', '--json'], renewEnv);
+mock.mode = 'ok';
+delete mock.newAccess;
+const renewedRow = parseJson(renewedUsage.out)?.[0];
+const savedRow = parseJson((await runTestCli(['list', '--json'], renewEnv)).out)?.[0];
+eq('usage reports the renewed archive status', renewedRow?.status, 'valid');
+eq('usage reports the renewed expiry in milliseconds', renewedRow?.expiresAt, renewedExp * 1000);
+check('renewed status matches the saved archive', savedRow?.status === renewedRow?.status &&
+  savedRow?.expiresAt === renewedRow?.expiresAt);
+check('usage keeps credentials out of the document after renewal',
+  !/access_token|refresh_token|id_token|OPENAI_API_KEY/.test(renewedUsage.out) &&
+  !renewedUsage.out.includes(FRESH_REFRESH) && !renewedUsage.out.includes(makeJwt({ exp: renewedExp })));
 
 // Paid plan (plus/pro): the 5h + 7d pair, asserted above as two windows.
 // Free plan: a single 30-day window and a null secondary_window. The GUI

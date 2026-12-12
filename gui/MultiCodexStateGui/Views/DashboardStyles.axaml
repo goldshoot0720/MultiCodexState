@@ -15,6 +15,8 @@
         <Setter Property="ColumnSpacing" Value="22" />
     </Style>
     <Style Selector="Border.banner TextBlock"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Ellipse.session"><Setter Property="Fill" Value="#5DE2B9" /></Style>
+    <Style Selector="Ellipse.session.warning"><Setter Property="Fill" Value="#FFC86B" /></Style>
     <Style Selector="Border.banner TextBlock.meta, Border.banner Path.icon">
         <Setter Property="Opacity" Value="0.95" />
     </Style>
@@ -53,6 +55,8 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Border.counter.alert"><Setter Property="Background" Value="#FFE9CD" /></Style>
+    <Style Selector="Border.counter.alert TextBlock"><Setter Property="Foreground" Value="#934E06" /></Style>
     <Style Selector="Button.selected Border.counter">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     </Style>

@@ -28,11 +28,8 @@ public partial class MainWindow : Window
         SizeChanged += (_, e) => Classes.Set("compact", e.NewSize.Width < 980);
 
         var clock = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        clock.Tick += (_, _) =>
-        {
-            if (DataContext is MainViewModel vm)
-                foreach (var account in vm.Accounts) account.UpdateCountdowns();
-        };
+        clock.Tick += (_, _) => _subscribedVm?.UpdateCountdowns();
+        Activated += (_, _) => _subscribedVm?.UpdateCountdowns();
         Opened += (_, _) => clock.Start();
         Closed += (_, _) => clock.Stop();
     }
@@ -56,7 +53,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Escape && SearchBox.IsFocused)
         {
-            vm.SearchQuery = string.Empty;
+            vm.ClearSearchCommand.Execute(null);
             e.Handled = true;
         }
     }

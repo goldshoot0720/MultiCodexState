@@ -493,7 +493,7 @@ dotnet build -c Release
 - Press **⌘F** on macOS or **Ctrl+F** on Windows and Linux to search by archive name, display name, email or plan. **Esc** clears the focused search field or closes **Paths**. **Alerts** includes token warnings, quota errors and reached limits.
 - Choose **Remaining quota** in the sort menu to keep the active account first and rank the others by their lowest remaining percentage across windows.
 - **Switch** activates an archive. **Sign in** starts Codex login. The **…** menu contains sign-out, import, export, archive deletion, updates and accent colors. **Paths** shows the local paths used by the CLI.
-- Countdown labels update locally every minute. Use **Refresh** for new usage readings and account status.
+- Countdowns, expiry warnings and filter counts update locally every minute and when the window becomes active. **Refresh** fetches new usage readings. If a login is renewed, the CLI also reports the new expiry so the dashboard updates in the same pass.
 
 Run the desktop smoke checks with simulated accounts from the repository root. They use Avalonia's headless renderer and a test CLI.
 
@@ -510,7 +510,7 @@ can never corrupt the payload.
 
 | Command | Output |
 | --- | --- |
-| `list --json` | array of `{name, email, displayName, plan, status, expiresAt, isActive, error}`; `expiresAt` is epoch ms. Stays offline — it never fetches usage. |
+| `list --json` | array of `{name, archiveFileName, email, displayName, plan, status, expiresAt, isActive, error}`; `expiresAt` is epoch ms. Stays offline — it never fetches usage. |
 | `usage --json` | array of `{name, email, planType, ok, error, limitReached, noCapReported, windows[], credits, resetCredits, modelUsage}` |
 | `where --json` | `{authJson, accountsDir, codexBinary}` |
 
@@ -519,6 +519,10 @@ remainingPercent, resetAt}`, where `label` is derived from the window duration
 (`5h` / `weekly` / `monthly`) and `resetAt` is epoch ms. A failed fetch is
 reported as `ok: false` plus an `error` string on that row rather than a
 missing row, so callers can show the failure next to the account.
+
+When a usage request renews the archived login, that row also contains
+`status` and `expiresAt` in the same format as `list --json`. Clients can
+keep the list values when those optional fields are absent.
 
 ## Security
 

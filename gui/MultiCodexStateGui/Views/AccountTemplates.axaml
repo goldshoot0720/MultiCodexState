@@ -85,14 +85,14 @@
                         <TextBlock Classes="meta" Text="{Binding ExpiryText}" IsVisible="{Binding HasExpiry}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="5">
-                        <TextBlock Classes="meta" Text="Fetching usage…" IsVisible="{Binding IsLoading}" />
+                        <TextBlock Classes="meta" Text="Fetching usage…" IsVisible="{Binding ShowFetchingUsage}" />
                         <ItemsControl ItemsSource="{Binding Windows}" IsVisible="{Binding HasWindows}"
                                       ItemsPanel="{StaticResource WindowColumns}" ItemTemplate="{StaticResource UsageBar}" />
                         <TextBlock Classes="meta" Text="{Binding UsageNote}" IsVisible="{Binding HasUsageNote}" />
                         <TextBlock Classes="meta" Text="Usage unavailable" IsVisible="{Binding QuotaUnavailable}" />
                         <TextBlock Classes="error" Text="Rate limit reached" FontSize="12" IsVisible="{Binding HasLimitReached}" />
                         <TextBlock Classes="error" Text="{Binding Error}" FontSize="12" IsVisible="{Binding HasError}" TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis" MaxLines="2" ToolTip.Tip="{Binding Error}" />
+                                   TextTrimming="CharacterEllipsis" MaxLines="{Binding ErrorMaxLines}" ToolTip.Tip="{Binding Error}" />
                     </StackPanel>
                     <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" ColumnSpacing="6">
                         <Panel Classes="action">
@@ -135,20 +135,17 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="6">
-                            <TextBlock Text="{Binding Error}" Classes="meta error" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
-                            <ItemsControl ItemsSource="{Binding Windows}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="vm:WindowViewModel">
-                                        <WrapPanel>
-                                            <TextBlock Classes="label" Text="{Binding Label}" Margin="0,0,10,4" />
-                                            <TextBlock Classes="meta" Text="{Binding RemainingText}" IsVisible="{Binding HasRemaining}" Margin="0,0,12,4" />
-                                            <TextBlock Classes="meta" Text="{Binding ResetText}" IsVisible="{Binding HasReset}" Margin="0,0,0,4" />
-                                        </WrapPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Windows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:WindowViewModel">
+                                    <WrapPanel>
+                                        <TextBlock Classes="label" Text="{Binding Label}" Margin="0,0,10,4" />
+                                        <TextBlock Classes="meta" Text="{Binding RemainingText}" IsVisible="{Binding HasRemaining}" Margin="0,0,12,4" />
+                                        <TextBlock Classes="meta" Text="{Binding ResetText}" IsVisible="{Binding HasReset}" Margin="0,0,0,4" />
+                                    </WrapPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Grid>
                 </Border>
             </Grid>

@@ -47,6 +47,7 @@ public partial class AccountViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsWarningOrExpired))]
     [NotifyPropertyChangedFor(nameof(IsHealthy))]
     [NotifyPropertyChangedFor(nameof(IsTokenWarning))]
+    [NotifyPropertyChangedFor(nameof(AlertLabel))]
     private string? _status = "unknown";
 
     [ObservableProperty]
@@ -58,7 +59,10 @@ public partial class AccountViewModel : ObservableObject
     private long? _expiresAt;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ErrorMaxLines))]
     private bool _isExpanded;
+
+    public int ErrorMaxLines => IsExpanded ? 0 : 2;
 
     public string AvatarText
     {
@@ -96,6 +100,7 @@ public partial class AccountViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLimitReached))]
     [NotifyPropertyChangedFor(nameof(IsWarningOrExpired))]
+    [NotifyPropertyChangedFor(nameof(AlertLabel))]
     private bool? _limitReached;
 
     [ObservableProperty]
@@ -113,18 +118,25 @@ public partial class AccountViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     [NotifyPropertyChangedFor(nameof(IsWarningOrExpired))]
+    [NotifyPropertyChangedFor(nameof(AlertLabel))]
     [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
+    [NotifyPropertyChangedFor(nameof(ShowFetchingUsage))]
     private string? _error;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
+    [NotifyPropertyChangedFor(nameof(ShowFetchingUsage))]
     private bool _isLoading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(QuotaUnavailable))]
+    [NotifyPropertyChangedFor(nameof(ShowFetchingUsage))]
     private bool _hasUsage;
 
     public bool QuotaUnavailable => !IsLoading && !HasUsage && !HasError;
+    public bool ShowFetchingUsage => IsLoading && !HasUsage && !HasError;
+    public string AlertLabel => IsTokenWarning ? StatusDisplay :
+        HasLimitReached ? "Limit reached" : HasError ? "Usage error" : "";
 
     public string StatusDisplay => string.IsNullOrWhiteSpace(Status) ? "Unknown" :
         char.ToUpperInvariant(Status[0]) + Status[1..];
@@ -159,12 +171,16 @@ public partial class AccountViewModel : ObservableObject
         get
         {
             if (ExpiresAt == null) return string.Empty;
-            var secs = (long)Math.Round((ExpiresAt.Value - DateTimeOffset.Now.ToUnixTimeMilliseconds()) / 1000.0);
-            if (secs < 0)
+            var ms = ExpiresAt.Value - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (ms <= 0)
             {
-                var m = (int)Math.Round(-secs / 60.0);
+                var m = -ms / 60_000;
+                if (m == 0) return "Just expired";
+                if (m >= 1440) return $"Expired {m / 1440}d ago";
                 return m < 60 ? $"Expired {m}m ago" : $"Expired {m / 60}h ago";
             }
+            if (ms < 60_000) return "Expires in <1m";
+            var secs = ms / 1000;
             var h = secs / 3600;
             var mm = (secs % 3600) / 60;
             if (h >= 24) return $"Expires in {h / 24}d {h % 24}h";
@@ -173,10 +189,18 @@ public partial class AccountViewModel : ObservableObject
         }
     }
 
-    public void UpdateCountdowns()
+    public bool UpdateCountdowns(long now)
     {
-        if (HasExpiry) OnPropertyChanged(nameof(ExpiryText));
+        var before = Status;
+        if (ExpiresAt is long expiry)
+        {
+            // Match tokenStatus's two-minute warning without contacting the CLI.
+            if (Status is "valid" or "expiring")
+                Status = expiry <= now ? "expired" : expiry - now <= 120_000 ? "expiring" : "valid";
+            OnPropertyChanged(nameof(ExpiryText));
+        }
         foreach (var window in Windows) window.UpdateCountdown();
+        return before != Status;
     }
 
     public bool HasWindows => Windows.Count > 0;
@@ -231,7 +255,7 @@ public partial class AccountViewModel : ObservableObject
         OnPropertyChanged(nameof(ArchiveLabel));
         Email = info.Email;
         DisplayName = info.DisplayName;
-        Plan = info.Plan;
+        if (!HasUsage) Plan = info.Plan;
         Status = info.Status ?? "unknown";
         IsActive = info.IsActive;
         ExpiresAt = info.ExpiresAt;
@@ -245,7 +269,15 @@ public partial class AccountViewModel : ObservableObject
     {
         HasUsage = info.Ok;
         Error = info.Ok ? null : info.Error ?? "Quota unavailable";
-        if (info.Ok) Plan = info.PlanType ?? Plan;
+        if (info.Ok)
+        {
+            Plan = info.PlanType ?? Plan;
+            if (info.Status != null)
+            {
+                Status = info.Status;
+                ExpiresAt = info.ExpiresAt;
+            }
+        }
         LimitReached = info.Ok ? info.LimitReached : null;
         NoCapReported = info.Ok && (info.NoCapReported || info.Windows is not { Count: > 0 });
         Credits = info.Ok ? info.Credits : null;

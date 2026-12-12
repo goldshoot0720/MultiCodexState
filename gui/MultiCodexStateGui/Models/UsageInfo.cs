@@ -23,6 +23,13 @@ public class UsageInfo
     [JsonPropertyName("planType")]
     public string? PlanType { get; set; }
 
+    // Present together only when the CLI renewed the archived login.
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("expiresAt")]
+    public long? ExpiresAt { get; set; }
+
     [JsonPropertyName("ok")]
     public bool Ok { get; set; }
 

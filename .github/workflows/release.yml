@@ -33,6 +33,7 @@ jobs:
           dotnet-version: '8.0.x'
       - run: npm ci
       - run: node test/run.js
+      - run: dotnet run --project gui/DashboardSmoke -c Release
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
