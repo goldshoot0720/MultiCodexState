@@ -32,6 +32,8 @@
                 <StackPanel Spacing="5">
                     <TextBlock FontWeight="SemiBold"><Run Text="{Binding Label}" /><Run Text=" usage" /></TextBlock>
                     <TextBlock Classes="meta" Text="{Binding ResetCountdown}" IsVisible="{Binding HasReset}" ToolTip.Tip="{Binding ResetText}" />
+                    <TextBlock Classes="meta resetTime" Text="{Binding ResetLocalTime}" FontWeight="SemiBold"
+                               IsVisible="{Binding HasReset}" ToolTip.Tip="{Binding ResetText}" />
                 </StackPanel>
             </Viewbox>
         </Grid>
@@ -47,8 +49,10 @@
             <ProgressBar MinWidth="0" Value="{Binding PercentValue}" Maximum="100" AutomationProperties.Name="{Binding Label}"
                          Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
                          ToolTip.Tip="{Binding RemainingText}" ToolTip.IsEnabled="{Binding HasRemaining}" />
-            <TextBlock Classes="meta" Classes.warning="{Binding IsResetDue}" Text="{Binding ResetCountdown}"
-                       ToolTip.Tip="{Binding ResetText}" IsVisible="{Binding HasReset}" TextWrapping="Wrap" />
+            <WrapPanel IsVisible="{Binding HasReset}" ToolTip.Tip="{Binding ResetText}" ItemSpacing="10" LineSpacing="3">
+                <TextBlock Classes="meta" Classes.warning="{Binding IsResetDue}" Text="{Binding ResetCountdown}" TextWrapping="Wrap" />
+                <TextBlock Classes="meta resetTime" FontWeight="SemiBold" Text="{Binding ResetLocalTime}" />
+            </WrapPanel>
         </StackPanel>
     </DataTemplate>
 

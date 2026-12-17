@@ -45,7 +45,10 @@ public sealed class WindowViewModel : ObservableObject
         }
     }
 
-    // Always include the year in the exact date, even across a year boundary.
+    // Keep the date visible even on 5h windows that roll past midnight.
+    public string ResetLocalTime => _resetTime?.ToString("MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "";
+
+    // Tooltips and expanded rows include the full year.
     public string ResetText => _resetTime is { } reset
         ? reset.ToString("'Resets' MMMM d, yyyy 'at' HH:mm", CultureInfo.InvariantCulture)
         : "";

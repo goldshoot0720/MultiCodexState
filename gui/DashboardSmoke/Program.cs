@@ -43,7 +43,8 @@ if (args.Length > 0)
               {"name":"studio","email":"studio@example.com","ok":true,"planType":"pro","status":"valid",
                "expiresAt":4102444800000,"resetCredits":2,"modelUsage":{"nested":{},"example":21},
                "resetCreditExpiries":[4070908800000,4101950094782],
-               "windows":[{"label":"5h","usedPercent":32,"remainingPercent":68},{"label":"weekly","usedPercent":64,"remainingPercent":36}]},
+               "windows":[{"label":"5h","usedPercent":32,"remainingPercent":68,"resetAt":4102423320000},
+                          {"label":"weekly","usedPercent":64,"remainingPercent":36,"resetAt":4102588800000}]},
               {"name":"solo","ok":true,"resetCredits":0,"windows":[{"label":"monthly","usedPercent":17,"remainingPercent":83}]},
               {"name":"archived","ok":false,"error":"Sign in again"}
             ]
@@ -73,6 +74,21 @@ Check(!vm.IsBusy && !vm.HasStatusError && vm.TotalCount == 3, $"Accounts loaded 
 Check(vm.ActiveAccount?.Windows.Count == 2 && vm.Accounts[1].Windows.Count == 1, "Plan-specific windows");
 Check(vm.TotalResetCreditsText == "2" && vm.Accounts[0].HasCredits, "Reset credits without a balance");
 using var loadedFrame = window.CaptureRenderedFrame();
+var resetTimes = window.GetVisualDescendants().OfType<TextBlock>()
+    .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("resetTime")).ToArray();
+Check(resetTimes.Length == 4, "Show dates in the banner and account row only for windows with a reset time");
+foreach (var (label, ms) in new[] { ("5h", 4102423320000L), ("Weekly", 4102588800000L) })
+{
+    var quota = vm.Accounts[0].Windows.Single(w => w.Label == label);
+    var local = DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime();
+    var texts = resetTimes.Where(t => t.DataContext == quota).ToArray();
+    Check(texts.Length == 2 && texts.All(t => t.Text == $"{local:MM'/'dd HH':'mm}") &&
+        texts.Count(t => t.GetVisualAncestors().OfType<Border>().Any(b => b.Classes.Contains("banner"))) == 1,
+        $"{label} shows the local date and 24-hour time in both places");
+    Check(window.GetVisualDescendants().OfType<TextBlock>().Count(t =>
+        t.IsEffectivelyVisible && t.DataContext == quota && t.Text == quota.ResetCountdown) == 2,
+        $"{label} keeps both countdowns visible");
+}
 var resetCounts = window.GetVisualDescendants().OfType<TextBlock>()
     .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("resetCount"))
     .ToDictionary(t => ((AccountViewModel)t.DataContext!).Name!, t => t.Text);
@@ -98,6 +114,8 @@ var bars = window.GetVisualDescendants().OfType<ProgressBar>()
 Check(bars.Length == 2 && bars[0].Bounds.Width > 0 &&
     bars[0].TranslatePoint(new Point(bars[0].Bounds.Width, 0), window)!.Value.X <
     bars[1].TranslatePoint(default, window)!.Value.X, "Separate quota bars at minimum width");
+Check(resetTimes.All(t => t.Bounds.Width >= t.TextLayout.Width && t.Bounds.Height > 0),
+    "Keep both local reset times readable at minimum width");
 Check(expiryLabel.Bounds.Width >= expiryLabel.TextLayout.Width &&
     expiryLabel.TranslatePoint(default, window)!.Value.X > bars[1].TranslatePoint(new Point(bars[1].Bounds.Width, 0), window)!.Value.X,
     "Credit expiry fits beside weekly usage at minimum width");

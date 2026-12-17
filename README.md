@@ -492,6 +492,7 @@ dotnet build -c Release
 ### Using the dashboard
 
 - The banner shows the active account, usage rings, the total available resets and the earliest known expiry across accounts.
+- Both the banner and account rows show the countdown and local reset date and time (`MM/DD HH:mm`, 24-hour clock) for each reported window, including 5-hour and weekly usage. Hover over the time or expand the row for the full year.
 - **Reset credits** shows each account's next expiry in local time. Hover over the count or expand the row to see every known expiry with its year and UTC offset. If the count is positive but dates are missing, the row shows **Expiry unavailable**.
 - Compare usage by row. A monthly plan uses one full-width bar. Plans with 5-hour and weekly limits show both bars side by side. Accounts with no reported cap show a note. Expand a row to see remaining percentages, exact local reset times, credits and any reported model usage.
 - Press **⌘F** on macOS or **Ctrl+F** on Windows and Linux to search by archive name, display name, email or plan. **Esc** clears the focused search field or closes **Paths**. **Alerts** includes token warnings, quota errors and reached limits.
