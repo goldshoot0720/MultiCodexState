@@ -97,6 +97,12 @@ public partial class MainViewModel : ViewModelBase
     private string _totalResetCreditsText = "\u2014";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNextCreditExpiry))]
+    private string? _nextCreditExpiryText;
+
+    public bool HasNextCreditExpiry => NextCreditExpiryText != null;
+
+    [ObservableProperty]
     private string _lastRefreshedText = "Awaiting sync";
 
     // ── Floating Toast & Paths HUD ───────────────────────────────────
@@ -461,10 +467,10 @@ public partial class MainViewModel : ViewModelBase
     public void UpdateCountdowns()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var statusChanged = false;
+        var readingsChanged = false;
         foreach (var account in Accounts)
-            statusChanged |= account.UpdateCountdowns(now);
-        if (!statusChanged) return;
+            readingsChanged |= account.UpdateCountdowns(now);
+        if (!readingsChanged) return;
 
         UpdateTelemetry();
         if (IsFilterHealthy || IsFilterAlerts) ApplyFilterAndSort();
@@ -486,6 +492,8 @@ public partial class MainViewModel : ViewModelBase
         };
 
         var creditAccounts = Accounts.Where(a => a.ResetCredits.HasValue).ToList();
+        var earliest = creditAccounts.SelectMany(a => a.ResetCreditExpiries).Min(d => (DateTimeOffset?)d);
+        NextCreditExpiryText = earliest == null ? null : $"Next expiry {earliest.Value.ToLocalTime():MM'/'dd}";
         if (creditAccounts.Count > 0)
         {
             var sum = creditAccounts.Sum(a => a.ResetCredits!.Value);

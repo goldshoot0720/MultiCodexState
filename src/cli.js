@@ -183,6 +183,9 @@ function renderUsageCard(a, usageResult, { active = false, width = frameWidth(),
   if (credits) {
     lines.push(`${chalk.white(credits)}`);
   }
+  for (const expiry of usageResult.resetCreditExpiries) {
+    lines.push(`${chalk.gray('Reset credit expires:')} ${formatResetTime(expiry, { withYear: true })}`);
+  }
   if (usageResult.limitReached) {
     lines.push(failure.bold('✖ rate limit reached'));
   }
@@ -411,6 +414,7 @@ async function usageRows(accounts) {
       windows: [],
       credits: null,
       resetCredits: null,
+      resetCreditExpiries: [],
       modelUsage: {},
     };
 
@@ -439,6 +443,7 @@ async function usageRows(accounts) {
         row.windows = u.windows;
         row.credits = u.credits;
         row.resetCredits = u.resetCredits;
+        row.resetCreditExpiries = u.resetCreditExpiries;
         row.modelUsage = u.modelUsage;
       } else {
         row.error = u.error;

@@ -4,7 +4,7 @@
 # Two artifacts come out of the same publish:
 #
 #   MultiCodexState       the bare single-file executable
-#   MultiCodexState.app   that same binary inside a minimal bundle
+#   MultiCodexState.app   the GUI, matching CLI and private Node runtime
 #
 # macOS runs a bare Mach-O through Terminal: double-clicking it opens a
 # Terminal window and leaves it sitting behind the app. Only a bundle is
@@ -45,6 +45,29 @@ cp -X "$work/payload/MultiCodexState" "$app/Contents/MacOS/MultiCodexStateGui"
 chmod +x "$app/Contents/MacOS/MultiCodexStateGui"
 cp "$repo/gui/macos/Info.plist" "$app/Contents/Info.plist"
 
+# A Finder launch must not depend on a separate, possibly older CLI install.
+# Copy only the CLI sources and install its locked production dependencies.
+cli="$app/Contents/Resources/cli"
+mkdir -p "$cli/bin" "$cli/src"
+cp "$repo"/package{,-lock}.json "$cli/"
+cp "$repo/bin/multicodexstate.js" "$cli/bin/"
+cp "$repo"/src/*.js "$cli/src/"
+(cd -P "$cli" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+
+# Use the standalone arm64 distribution even when the build host uses a
+# Homebrew Node linked to libraries outside the bundle.
+node_version="$(node -p 'process.version')"
+dist="node-$node_version-darwin-arm64"
+base="https://nodejs.org/dist/$node_version"
+(
+    cd "$work"
+    curl -fsSL --retry 2 "$base/$dist.tar.gz" -o "$dist.tar.gz"
+    curl -fsSL --retry 2 "$base/SHASUMS256.txt" | awk -v file="$dist.tar.gz" '$2 == file' | shasum -a 256 -c -
+    tar -xzf "$dist.tar.gz" "$dist/bin/node" "$dist/LICENSE"
+    mv "$dist/bin/node" "$app/Contents/MacOS/node"
+    mv "$dist/LICENSE" "$app/Contents/Resources/Node-LICENSE"
+)
+
 iconset="$work/AppIcon.iconset"
 mkdir -p "$iconset"
 src="$repo/gui/MultiCodexStateGui/Assets/app-icon.png"
@@ -55,7 +78,7 @@ done
 cp "$src" "$iconset/icon_512x512@2x.png"
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 /usr/bin/codesign --force --sign - "$app"
-/usr/bin/codesign --verify --strict "$app"
+/usr/bin/codesign --verify --deep --strict "$app"
 
 # --- ship ------------------------------------------------------------------
 

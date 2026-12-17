@@ -329,6 +329,12 @@ windows, for example `1 reset credit(s)`. A reported count of zero is
 shown as `0 reset credit(s)`; the line is omitted when the backend does not
 report a count or any other credits information.
 
+When the count is positive, the CLI also reads
+`GET /backend-api/wham/rate-limit-reset-credits` for that account. It lists
+the local expiry time of each available reset, earliest first. This lookup
+never redeems a credit. If details are unavailable, the count and window
+readings still appear.
+
 Every window prints when it rolls over, rendered in **your local timezone**:
 
 ```
@@ -457,18 +463,15 @@ there is exactly one source of truth for auth and quota logic.
 
 ### Run it
 
-On Apple Silicon Macs the release ships a zipped `MultiCodexState.app`. Install
-the CLI first, unzip it, and open the app — it reads the same local archives as
-the CLI.
+On Apple Silicon Macs, unzip the release and double-click `MultiCodexState.app`
+in Finder. It includes the GUI, matching MultiCodexState CLI and Node runtime,
+and reads your existing local archives. The update commands still manage the
+separately installed CLI checkout. Replace the app bundle to update the GUI
+and its bundled CLI.
 
-Open the `.app`, not the bare executable next to it. macOS runs a loose Mach-O
-through Terminal, so double-clicking it opens a Terminal window and leaves it
-sitting behind the app you actually wanted; only a bundle is started by
-LaunchServices as a GUI app, with the Dock icon and menu-bar name and no
-Terminal. The bundle is just a wrapper — `Contents/MacOS` holds one
-self-contained binary, no loose `.dll` or `.dylib` files.
-
-To build both from the checkout (needs the .NET SDK 8.0+):
+Building the app requires .NET SDK 8.0+, Node and npm. The packaging script
+downloads and verifies the arm64 Node distribution matching the build host's
+Node version.
 
 ```bash
 gui/macos/package-single.sh /tmp/multicodexstate-release
@@ -488,7 +491,8 @@ dotnet build -c Release
 
 ### Using the dashboard
 
-- The banner shows the active account and one ring per reported usage window. **Reset credits** totals the available resets across all archived accounts.
+- The banner shows the active account, usage rings, the total available resets and the earliest known expiry across accounts.
+- **Reset credits** shows each account's next expiry in local time. Hover over the count or expand the row to see every known expiry with its year and UTC offset. If the count is positive but dates are missing, the row shows **Expiry unavailable**.
 - Compare usage by row. A monthly plan uses one full-width bar. Plans with 5-hour and weekly limits show both bars side by side. Accounts with no reported cap show a note. Expand a row to see remaining percentages, exact local reset times, credits and any reported model usage.
 - Press **⌘F** on macOS or **Ctrl+F** on Windows and Linux to search by archive name, display name, email or plan. **Esc** clears the focused search field or closes **Paths**. **Alerts** includes token warnings, quota errors and reached limits.
 - Choose **Remaining quota** in the sort menu to keep the active account first and rank the others by their lowest remaining percentage across windows.
@@ -511,7 +515,7 @@ can never corrupt the payload.
 | Command | Output |
 | --- | --- |
 | `list --json` | array of `{name, archiveFileName, email, displayName, plan, status, expiresAt, isActive, error}`; `expiresAt` is epoch ms. Stays offline — it never fetches usage. |
-| `usage --json` | array of `{name, email, planType, ok, error, limitReached, noCapReported, windows[], credits, resetCredits, modelUsage}` |
+| `usage --json` | array of `{name, email, planType, ok, error, limitReached, noCapReported, windows[], credits, resetCredits, resetCreditExpiries[], modelUsage}` |
 | `where --json` | `{authJson, accountsDir, codexBinary}` |
 
 `windows[]` entries are `{key, label, windowSeconds, usedPercent,
@@ -519,6 +523,10 @@ remainingPercent, resetAt}`, where `label` is derived from the window duration
 (`5h` / `weekly` / `monthly`) and `resetAt` is epoch ms. A failed fetch is
 reported as `ok: false` plus an `error` string on that row rather than a
 missing row, so callers can show the failure next to the account.
+
+`resetCreditExpiries` contains the known future expiries of available credits
+in ascending epoch milliseconds. It can be empty even when `resetCredits` is
+positive. Login expiry and window reset times are independent of these dates.
 
 When a usage request renews the archived login, that row also contains
 `status` and `expiresAt` in the same format as `list --json`. Clients can
@@ -533,8 +541,9 @@ keep the list values when those optional fields are absent.
 
 ## Notes
 
-- Only official OpenAI endpoints are contacted: `auth.openai.com` and
-  `chatgpt.com/backend-api/wham/usage`.
+- Quota requests use `chatgpt.com/backend-api/wham/usage` and
+  `chatgpt.com/backend-api/wham/rate-limit-reset-credits`. Token renewal uses
+  `auth.openai.com`.
 - The `--usage` flag refreshes tokens for every listed account, which will
   rotate their `refresh_token`s in the archive.
 - `wham/usage` is an internal endpoint, not a documented public API. If OpenAI

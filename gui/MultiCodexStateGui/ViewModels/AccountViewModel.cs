@@ -113,7 +113,25 @@ public partial class AccountViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CreditsText))]
     [NotifyPropertyChangedFor(nameof(HasCredits))]
+    [NotifyPropertyChangedFor(nameof(HasResetCredits))]
+    [NotifyPropertyChangedFor(nameof(ResetCreditExpiryText))]
     private double? _resetCredits;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResetCreditExpiryText))]
+    [NotifyPropertyChangedFor(nameof(ResetCreditDetails))]
+    [NotifyPropertyChangedFor(nameof(HasResetCreditExpiries))]
+    private IReadOnlyList<DateTimeOffset> _resetCreditExpiries = [];
+
+    public bool HasResetCredits => ResetCredits > 0;
+    public bool HasResetCreditExpiries => ResetCreditExpiries.Count > 0;
+
+    public string ResetCreditExpiryText => ResetCreditExpiries.Count == 0
+        ? "Expiry unavailable"
+        : $"{(ResetCredits > 1 ? "Next" : "Expires")} {ResetCreditExpiries[0].ToLocalTime():MM'/'dd HH':'mm}";
+
+    public string ResetCreditDetails => string.Join(Environment.NewLine, ResetCreditExpiries.Select(
+        date => $"Reset credit expires {date.ToLocalTime():yyyy'/'MM'/'dd HH':'mm 'UTC'zzz}"));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -200,6 +218,14 @@ public partial class AccountViewModel : ObservableObject
             OnPropertyChanged(nameof(ExpiryText));
         }
         foreach (var window in Windows) window.UpdateCountdown();
+        // Several credits can expire together while the dashboard is open.
+        var expired = ResetCreditExpiries.TakeWhile(date => date.ToUnixTimeMilliseconds() <= now).Count();
+        if (expired > 0)
+        {
+            ResetCreditExpiries = ResetCreditExpiries.Skip(expired).ToArray();
+            ResetCredits -= expired;
+            return true;
+        }
         return before != Status;
     }
 
@@ -282,6 +308,12 @@ public partial class AccountViewModel : ObservableObject
         NoCapReported = info.Ok && (info.NoCapReported || info.Windows is not { Count: > 0 });
         Credits = info.Ok ? info.Credits : null;
         ResetCredits = info.Ok ? info.ResetCredits : null;
+        ResetCreditExpiries = HasResetCredits && info.ResetCreditExpiries != null
+            ? info.ResetCreditExpiries
+                .Where(ms => ms > 0 && ms <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+                .Order().Take((int)ResetCredits!.Value)
+                .Select(DateTimeOffset.FromUnixTimeMilliseconds).ToArray()
+            : [];
 
         Windows = info.Ok && info.Windows != null
             ? info.Windows.Select(w => new WindowViewModel(w, info.NoCapReported)).ToArray()

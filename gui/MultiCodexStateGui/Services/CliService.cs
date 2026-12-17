@@ -227,7 +227,7 @@ public class CliService
     /// <summary>
     /// Resolve the executable + argument string for captured (headless) runs.
     ///
-    /// Order: MULTICODEXSTATE_CLI override → repo-local CLI → globally installed
+    /// Order: MULTICODEXSTATE_CLI override → bundled CLI → repo-local CLI → globally installed
     /// CLI (absolute path) → the bare command name. The repo-local CLI wins
     /// because it is guaranteed to match the source that added the
     /// <c>--json</c> output this app depends on; the absolute install path is
@@ -239,6 +239,16 @@ public class CliService
         var over = Environment.GetEnvironmentVariable("MULTICODEXSTATE_CLI");
         if (!string.IsNullOrWhiteSpace(over))
             return (over, cliArgs);
+
+        // The signed app carries the CLI that matches its usage JSON contract.
+        // Git updates still target the separately installed checkout.
+        if (OperatingSystem.IsMacOS() && cliArgs is not ("update" or "update --check"))
+        {
+            var node = Path.Combine(AppContext.BaseDirectory, "node");
+            var cli = Path.Combine(AppContext.BaseDirectory, "..", "Resources", "cli", "bin", "multicodexstate.js");
+            if (File.Exists(node) && File.Exists(cli))
+                return (node, $"\"{cli}\" {cliArgs}");
+        }
 
         var repo = FindRepoCli();
         if (repo != null)

@@ -94,12 +94,15 @@
                         <TextBlock Classes="error" Text="{Binding Error}" FontSize="12" IsVisible="{Binding HasError}" TextWrapping="Wrap"
                                    TextTrimming="CharacterEllipsis" MaxLines="{Binding ErrorMaxLines}" ToolTip.Tip="{Binding Error}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="6" ToolTip.Tip="Available resets for this account">
+                    <StackPanel Grid.Column="3" Width="124" VerticalAlignment="Center" Spacing="5"
+                                ToolTip.Tip="{Binding ResetCreditDetails}" ToolTip.IsEnabled="{Binding HasResetCreditExpiries}">
                         <TextBlock Classes="meta" Text="Reset credits" HorizontalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
                             <Path Classes="icon" Data="{StaticResource CreditsIcon}" Width="15" Height="15" />
                             <TextBlock Classes="label resetCount" Text="{Binding ResetCredits, StringFormat='{}{0:0.##}', TargetNullValue='—'}" />
                         </StackPanel>
+                        <TextBlock Classes="meta creditExpiry" Text="{Binding ResetCreditExpiryText}"
+                                   IsVisible="{Binding HasResetCredits}" HorizontalAlignment="Center" />
                     </StackPanel>
                     <Grid Grid.Column="4" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" ColumnSpacing="6">
                         <Panel Classes="action">
@@ -132,6 +135,8 @@
                             <TextBlock Classes="label" Text="{Binding DisplayName}" IsVisible="{Binding HasDisplayName}" TextWrapping="Wrap" />
                             <TextBlock Classes="meta" Text="{Binding ArchiveLabel}" TextWrapping="Wrap" />
                             <TextBlock Classes="meta" Text="{Binding CreditsText}" IsVisible="{Binding HasCredits}" TextWrapping="Wrap" />
+                            <TextBlock Classes="meta creditDetails" Text="{Binding ResetCreditDetails}"
+                                       IsVisible="{Binding HasResetCreditExpiries}" TextWrapping="Wrap" />
                             <TextBlock Classes="meta" Text="{Binding ApproxMessagesText}" IsVisible="{Binding HasApproxMessages}" />
                             <ItemsControl ItemsSource="{Binding ModelUsageItems}" IsVisible="{Binding HasModelUsage}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

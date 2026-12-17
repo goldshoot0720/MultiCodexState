@@ -1,8 +1,9 @@
 /**
  * Live usage / quota for a Codex (ChatGPT) account.
  *
- * Endpoint (the authenticated backend the Codex CLI itself uses):
+ * Endpoints (the authenticated ChatGPT backend):
  *   GET https://chatgpt.com/backend-api/wham/usage
+ *   GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits
  *
  * Auth is the OAuth access token from auth.json, sent as a Bearer token,
  * plus the `ChatGPT-Account-Id` header. This is not a documented public API,
@@ -11,7 +12,7 @@
  * The access token is short-lived, so on 401/403 we refresh once via
  * https://auth.openai.com/oauth/token and retry.
  *
- * Both URLs are overridable through environment variables — the same
+ * The usage base and token URL are overridable through environment variables — the same
  * CODEX_REFRESH_TOKEN_URL_OVERRIDE the CLI itself honours — so the test
  * harness can point them at a local mock without ever rewriting this file.
  */
@@ -254,15 +255,15 @@ export async function refreshTokens(auth) {
   return updated;
 }
 
-async function callUsage(token, accountId) {
+async function getJson(url, tokens, timeout = 20_000) {
   const headers = {
-    Authorization: `Bearer ${token}`,
+    Authorization: `Bearer ${tokens.access_token}`,
     Accept: 'application/json',
     'User-Agent': USER_AGENT,
   };
-  if (accountId) headers['ChatGPT-Account-Id'] = accountId;
+  if (tokens.account_id) headers['ChatGPT-Account-Id'] = tokens.account_id;
 
-  const res = await fetch(USAGE_URL, { headers, signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeout) });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     const err = new Error(`HTTP ${res.status}: ${text.slice(0, 240)}`);
@@ -270,6 +271,22 @@ async function callUsage(token, accountId) {
     throw err;
   }
   return res.json();
+}
+
+// /usage reports a count only. Keep the optional detail request on the
+// same backend, and never forward credit IDs or redemption history.
+async function fetchCreditExpiries(tokens, count) {
+  if (!(count > 0)) return [];
+  const url = new URL('rate-limit-reset-credits', USAGE_URL);
+  const body = await getJson(url, tokens, 4000);
+  if (!Array.isArray(body?.credits)) return [];
+  const now = Date.now();
+  return body.credits
+    .filter((credit) => credit?.status === 'available')
+    .map((credit) => Math.trunc(parseInstant(credit.expires_at)))
+    .filter((ms) => ms > now && ms <= 253402300799999) // DateTimeOffset.MaxValue
+    .sort((a, b) => a - b)
+    .slice(0, count);
 }
 
 /**
@@ -280,27 +297,28 @@ async function callUsage(token, accountId) {
  * @returns {Promise<object>} normalised usage; `ok:false` on failure.
  */
 export async function fetchUsage(auth, { onTokenRefreshed } = {}) {
-  const tokens = auth?.tokens && typeof auth.tokens === 'object' ? auth.tokens : {};
+  let tokens = auth?.tokens && typeof auth.tokens === 'object' ? auth.tokens : {};
   if (!tokens.access_token) return { ok: false, error: 'no access token stored' };
-
-  const accountId = tokens.account_id || null;
 
   let usage;
   try {
-    usage = parseUsage(await callUsage(tokens.access_token, accountId));
+    usage = parseUsage(await getJson(USAGE_URL, tokens));
   } catch (err) {
     // Stale token — refresh once, persist, retry.
     if (err.status !== 401 && err.status !== 403) return { ok: false, error: err.message };
     const refreshed = await refreshTokens(auth).catch(() => null);
     if (!refreshed) return { ok: false, error: err.message };
     try {
-      usage = parseUsage(await callUsage(refreshed.access_token, refreshed.account_id || accountId));
+      usage = parseUsage(await getJson(USAGE_URL, refreshed));
     } catch (retryErr) {
       return { ok: false, error: retryErr.message };
     }
     onTokenRefreshed?.(refreshed);
+    tokens = refreshed;
   }
 
+  // A detail failure must not trigger a token refresh or hide quota readings.
+  usage.resetCreditExpiries = await fetchCreditExpiries(tokens, usage.resetCredits).catch(() => []);
   return { ...usage, ok: true, account: usage.email || null };
 }
 

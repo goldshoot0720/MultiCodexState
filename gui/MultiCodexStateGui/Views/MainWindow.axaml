@@ -120,7 +120,9 @@
                                     <Path Classes="icon" Data="{StaticResource CreditsIcon}" Width="20" Height="20" />
                                     <TextBlock Text="{Binding TotalResetCreditsText}" Classes="heading" />
                                 </StackPanel>
-                                <TextBlock Classes="meta" Text="Total reset credits" />
+                                <TextBlock Classes="meta" Text="Total reset credits" HorizontalAlignment="Center" />
+                                <TextBlock Classes="meta" Text="{Binding NextCreditExpiryText}" HorizontalAlignment="Center"
+                                           IsVisible="{Binding HasNextCreditExpiry}" />
                             </StackPanel>
                         </Grid>
                     </Panel>

@@ -56,6 +56,10 @@ public class UsageInfo
     [JsonPropertyName("resetCredits")]
     public double? ResetCredits { get; set; }
 
+    /// <summary>Known expiries of available resets in epoch milliseconds, earliest first.</summary>
+    [JsonPropertyName("resetCreditExpiries")]
+    public long[]? ResetCreditExpiries { get; set; }
+
     /// <summary>
     /// Numeric per-model percents only. A nested object (the current Codex
     /// shape) must not fail the whole document, or the rate-limit windows

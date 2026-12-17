@@ -73,11 +73,16 @@ process.env.CODEX_NO_UPDATE_CHECK = '1';
 const STALE_ACCESS = 'stale.access.token';
 const FRESH_ACCESS = 'fresh.access.token';
 const FRESH_REFRESH = 'rt.1.fresh';
+const creditExpiry = '2099-12-26T06:34:54.782954Z';
+const creditMs = Date.parse(creditExpiry);
 
 const mock = {
   mode: 'ok', // 'ok' | 'refresh' | 'hard401'
   usageStatus: 200,
   usagePayload: null,
+  creditStatus: 200,
+  creditPayload: { credits: [{ id: 'private-credit-id', status: 'available', expires_at: creditExpiry }] },
+  creditRequests: [],
   tokenStatus: 200,
   calls: { usage: 0, token: 0 },
   seenAuth: [],
@@ -130,6 +135,11 @@ const server = http.createServer((req, res) => {
       return send(401, { error: 'expired' });
     }
     return send(mock.usageStatus, mock.usagePayload);
+  }
+
+  if (req.url === '/rate-limit-reset-credits') {
+    mock.creditRequests.push({ method: req.method, auth: req.headers.authorization, account: req.headers['chatgpt-account-id'] });
+    return send(mock.creditStatus, mock.creditPayload);
   }
 
   if (req.url.startsWith('/token')) {
@@ -385,6 +395,43 @@ check('fetchUsage succeeds', okUsage.ok === true, JSON.stringify(okUsage).slice(
 eq('fetchUsage returns the plan', okUsage.planType, 'plus');
 eq('fetchUsage sends the account id header', mock.seenAccountHeader[0], 'acct-alpha');
 eq('fetchUsage does not call the token endpoint when fresh', mock.calls.token, 0);
+eq('credit details use a read-only GET', mock.creditRequests[0]?.method, 'GET');
+eq('credit details use the same workspace', mock.creditRequests[0]?.account, 'acct-alpha');
+eq('credit expiry is in milliseconds', okUsage.resetCreditExpiries?.[0], creditMs);
+
+const originalCredits = mock.creditPayload;
+mock.usagePayload.rate_limit_reset_credits = { available_count: 3, applicable_available_count: 0 };
+mock.creditPayload = { credits: [
+  { status: 'redeemed', expires_at: creditMs - 5000 },
+  { status: 'expired', expires_at: creditMs - 4000 },
+  { status: 'available', expires_at: creditExpiry },
+  { status: 'available', expires_at: 4070908800 },
+  { status: 'available', expires_at: 4070908800000 },
+  { status: 'available', expires_at: 'bad' },
+  { status: 'available', expires_at: 123 },
+  { status: 'available', expires_at: 1e20 },
+  null,
+] };
+const multi = await usage.fetchUsage(ALPHA);
+eq('keep available dates in order, including simultaneous expiries, even when resets cannot be applied yet',
+  JSON.stringify(multi.resetCreditExpiries), JSON.stringify([4070908800000, 4070908800000, creditMs]));
+mock.creditPayload = { credits: {} };
+const malformedCredits = await usage.fetchUsage(ALPHA);
+check('invalid detail data keeps the count and windows', malformedCredits.ok && malformedCredits.resetCredits === 3 &&
+  malformedCredits.windows.length === 2 && malformedCredits.resetCreditExpiries?.length === 0);
+mock.creditPayload = originalCredits;
+mock.creditStatus = 401;
+const noDetails = await usage.fetchUsage(ALPHA);
+check('denied credit details do not refresh tokens or discard usage', noDetails.ok && noDetails.resetCredits === 3 &&
+  noDetails.resetCreditExpiries?.length === 0 && mock.calls.token === 0);
+mock.creditStatus = 200;
+const beforeCredits = mock.creditRequests.length;
+mock.usagePayload.rate_limit_reset_credits.available_count = 0;
+await usage.fetchUsage(ALPHA);
+delete mock.usagePayload.rate_limit_reset_credits;
+await usage.fetchUsage(ALPHA);
+eq('zero and missing counts skip credit details', mock.creditRequests.length, beforeCredits);
+mock.usagePayload = defaultUsagePayload();
 
 mock.mode = 'refresh';
 mock.calls = { usage: 0, token: 0 };
@@ -403,6 +450,7 @@ eq('the usage endpoint was retried', mock.calls.usage, 2);
 check('onTokenRefreshed received the new access token', refreshedTokens?.access_token === FRESH_ACCESS);
 eq('onTokenRefreshed carried the rotated refresh token', refreshedTokens?.refresh_token, FRESH_REFRESH);
 eq('the retry used the fresh token', mock.seenAuth[1], `Bearer ${FRESH_ACCESS}`);
+eq('credit details use the refreshed token', mock.creditRequests.at(-1)?.auth, `Bearer ${FRESH_ACCESS}`);
 
 mock.mode = 'hard401';
 mock.calls = { usage: 0, token: 0 };
@@ -687,6 +735,8 @@ check(
   String(usageAlpha?.windows?.[0]?.resetAt)
 );
 eq('usage --json carries reset credits', usageAlpha?.resetCredits, 1);
+eq('usage --json carries the separate expiry', usageAlpha?.resetCreditExpiries?.[0], creditMs);
+check('usage --json omits private credit identifiers', !usageJsonRes.out.includes('private-credit-id'));
 check('usage --json exposes a credits object', typeof usageAlpha?.credits === 'object');
 
 // The desktop reads the archive list before usage. If usage renews an
@@ -791,6 +841,8 @@ for (const name of ['alpha', 'beta']) {
   check(`${name} shows credits below both windows`,
     idxCred > idxWeek + 1,
     card.join(' | '));
+  check(`${name} shows local reset credit expiry`,
+    card[idxCred + 1]?.includes(usage.formatResetTime(creditMs, { withYear: true })));
 }
 
 // alpha is the live archive (switchTo('alpha') above), so it — and only it —

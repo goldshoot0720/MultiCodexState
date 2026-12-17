@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MultiCodexStateGui;
+using MultiCodexStateGui.Models;
 using MultiCodexStateGui.ViewModels;
 using MultiCodexStateGui.Views;
 
@@ -41,6 +42,7 @@ if (args.Length > 0)
             [
               {"name":"studio","email":"studio@example.com","ok":true,"planType":"pro","status":"valid",
                "expiresAt":4102444800000,"resetCredits":2,"modelUsage":{"nested":{},"example":21},
+               "resetCreditExpiries":[4070908800000,4101950094782],
                "windows":[{"label":"5h","usedPercent":32,"remainingPercent":68},{"label":"weekly","usedPercent":64,"remainingPercent":36}]},
               {"name":"solo","ok":true,"resetCredits":0,"windows":[{"label":"monthly","usedPercent":17,"remainingPercent":83}]},
               {"name":"archived","ok":false,"error":"Sign in again"}
@@ -76,6 +78,12 @@ var resetCounts = window.GetVisualDescendants().OfType<TextBlock>()
     .ToDictionary(t => ((AccountViewModel)t.DataContext!).Name!, t => t.Text);
 Check(resetCounts["studio"] == "2" && resetCounts["solo"] == "0" && resetCounts["archived"] == "—",
     "Show each account's reset count, zero or unavailable before expanding details");
+var first = DateTimeOffset.FromUnixTimeMilliseconds(4070908800000).ToLocalTime();
+var last = DateTimeOffset.FromUnixTimeMilliseconds(4101950094782).ToLocalTime();
+var expiryLabel = window.GetVisualDescendants().OfType<TextBlock>()
+    .Single(t => t.IsEffectivelyVisible && t.Classes.Contains("creditExpiry"));
+Check(expiryLabel.DataContext == vm.Accounts[0] && expiryLabel.Text == $"Next {first:MM'/'dd HH':'mm}" &&
+    vm.NextCreditExpiryText == $"Next expiry {first:MM'/'dd}", "Show the first local credit expiry for positive balances only");
 Check(vm.Accounts[0].ModelUsageItems.Single().Model == "example", "Numeric model usage only");
 Check(vm.ActiveAccount is { IsHealthy: true, ExpiresAt: 4102444800000 } && vm.HealthyCount == 2,
     "Use renewed status and expiry without a second refresh");
@@ -90,6 +98,9 @@ var bars = window.GetVisualDescendants().OfType<ProgressBar>()
 Check(bars.Length == 2 && bars[0].Bounds.Width > 0 &&
     bars[0].TranslatePoint(new Point(bars[0].Bounds.Width, 0), window)!.Value.X <
     bars[1].TranslatePoint(default, window)!.Value.X, "Separate quota bars at minimum width");
+Check(expiryLabel.Bounds.Width >= expiryLabel.TextLayout.Width &&
+    expiryLabel.TranslatePoint(default, window)!.Value.X > bars[1].TranslatePoint(new Point(bars[1].Bounds.Width, 0), window)!.Value.X,
+    "Credit expiry fits beside weekly usage at minimum width");
 
 var details = window.GetVisualDescendants().OfType<ToggleButton>()
     .First(b => b.IsEffectivelyVisible && b.Classes.Contains("details"));
@@ -98,6 +109,11 @@ window.MouseMove(point);
 window.MouseDown(point, MouseButton.Left);
 window.MouseUp(point, MouseButton.Left);
 Check(vm.Accounts[0].IsExpanded, "Expand details");
+using var expandedFrame = window.CaptureRenderedFrame();
+var creditDetails = window.GetVisualDescendants().OfType<TextBlock>()
+    .Single(t => t.IsEffectivelyVisible && t.Classes.Contains("creditDetails"));
+Check(creditDetails.Text == $"Reset credit expires {first:yyyy'/'MM'/'dd HH':'mm 'UTC'zzz}{Environment.NewLine}" +
+    $"Reset credit expires {last:yyyy'/'MM'/'dd HH':'mm 'UTC'zzz}", "Show all credit expiries with year and local offset");
 var scroll = window.FindControl<ScrollViewer>("ArchiveScroll")!;
 scroll.ScrollToEnd();
 using var scrolled = window.CaptureRenderedFrame();
@@ -123,6 +139,16 @@ Check(vm.FilteredAccounts.Select(a => a.Name).SequenceEqual(["studio", "solo", "
     "Active first, then highest remaining quota");
 
 var studio = vm.Accounts[0];
+var oldCli = new AccountViewModel();
+oldCli.ApplyUsage(new UsageInfo { Ok = true, ResetCredits = 1 });
+Check(oldCli.HasResetCredits && !oldCli.HasResetCreditExpiries && oldCli.ResetCreditExpiryText == "Expiry unavailable",
+    "Older CLI still shows the count without inventing a date");
+studio.ApplyUsage(new UsageInfo { Ok = true, ResetCredits = 3,
+    ResetCreditExpiries = [1, 1, last.ToUnixTimeMilliseconds()] });
+vm.UpdateCountdowns();
+Check(studio.ResetCreditExpiryText == $"Expires {last:MM'/'dd HH':'mm}" && vm.TotalResetCreditsText == "1" &&
+    vm.NextCreditExpiryText == $"Next expiry {last:MM'/'dd}", "Advance the row and total when multiple credits expire together");
+WaitFor(vm.RefreshCommand.ExecuteAsync(null));
 vm.FilterMode = "healthy";
 studio.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds();
 vm.UpdateCountdowns();
@@ -162,7 +188,7 @@ Environment.SetEnvironmentVariable(fixture, "offline");
 vm.LastRefreshedText = "Previous sync";
 WaitFor(vm.RefreshCommand.ExecuteAsync(null));
 Check(!vm.HasToast && vm.HasStatusError && vm.LastRefreshedText == "Previous sync" &&
-    vm.Accounts.All(a => !a.IsLoading && !a.HasUsage && !a.HasWindows && !a.HasCredits),
+    !vm.HasNextCreditExpiry && vm.Accounts.All(a => !a.IsLoading && !a.HasUsage && !a.HasWindows && !a.HasCredits && !a.HasResetCreditExpiries),
     "Failed refresh clears readings and keeps the last successful sync time");
 Environment.SetEnvironmentVariable(fixture, "replaced");
 WaitFor(vm.RefreshCommand.ExecuteAsync(null));
